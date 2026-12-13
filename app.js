@@ -1378,8 +1378,12 @@ function computeBracketProgression(prog) {
     const validA = Boolean(teamA && !teamA.startsWith("ผู้ชนะ"));
     const validB = Boolean(teamB && !teamB.startsWith("ผู้ชนะ"));
 
-    if (rec.winnerChoice === "A" && validA) return { name: teamA, isResolved: true };
-    if (rec.winnerChoice === "B" && validB) return { name: teamB, isResolved: true };
+    if ((rec.winnerChoice === "A" || rec.winner === "A") && validA) {
+      return { name: teamA, isResolved: true };
+    }
+    if ((rec.winnerChoice === "B" || rec.winner === "B") && validB) {
+      return { name: teamB, isResolved: true };
+    }
 
     if (
       validA && validB &&
