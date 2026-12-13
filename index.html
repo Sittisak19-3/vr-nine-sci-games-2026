@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ผลการแข่งขันกีฬามหาวิทยาลัย — VR NINE SCI GAMES 2026</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="header-left">
+        <img src="logos/11.png" alt="โลโก้งานแข่งขัน" class="event-logo" onerror="this.style.display='none'" />
+        <div>
+          <h1>ระบบรายงานผลการแข่งขันกีฬามหาวิทยาลัย</h1>
+          <p>8 ชนิดกีฬา • 9 มหาวิทยาลัย • VR NINE SCI GAMES 2026</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="nav-row">
+      <div class="nav-tabs">
+        <button type="button" id="tab-home" class="nav-tab-btn active" onclick="setActivePage('home')">หน้าหลัก</button>
+        <button type="button" id="tab-brackets" class="nav-tab-btn" onclick="setActivePage('brackets')">ผังสาย &amp; กำหนดการ</button>
+        <button type="button" id="tab-cultural" class="nav-tab-btn" onclick="setActivePage('cultural')">ทูตวัฒนธรรม</button>
+      </div>
+      <button type="button" id="backPageBtn" class="back-btn" style="display:none;" onclick="goBackPage()" aria-label="ย้อนกลับ">
+        <span>←</span>
+        <span id="backPageLabel">ย้อนกลับไปหน้าหลัก</span>
+      </button>
+    </div>
+
+    <div id="homeSection" style="display:block;">
+      <div class="home-hero">
+        <div class="home-hero-badge">VR NINE SCI GAMES 2026 • มหาวิทยาลัยราชภัฏวไลยอลงกรณ์ ในพระบรมราชูปถัมภ์ฯ</div>
+        <h2>ยินดีต้อนรับสู่ศูนย์รวมผลการแข่งขันกีฬามหาวิทยาลัย</h2>
+        <p>ติดตามสรุปเหรียญรางวัลรวม ผังสายการแข่งขันแบบแพ้คัดออก ตารางเวลาแข่งขัน ผลการแข่งขันกรีฑา และลำดับการแสดงทูตวัฒนธรรมของทั้ง 9 สถาบันได้ในที่เดียว</p>
+        <div class="home-stats-grid">
+          <div class="home-stat-card">
+            <div class="home-stat-num">9</div>
+            <div class="home-stat-label">มหาวิทยาลัยเข้าร่วม</div>
+          </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num">8</div>
+            <div class="home-stat-label">ชนิดกีฬาหลัก</div>
+          </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeTotalMedals">0</div>
+            <div class="home-stat-label">เหรียญรางวัลรวมในระบบ</div>
+          </div>
+          <div class="home-stat-card">
+            <div class="home-stat-num" id="homeLeaderTeam">-</div>
+            <div class="home-stat-label">อันดับ 1 เหรียญทองปัจจุบัน</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="filters">
+          <select id="sportFilter">
+            <option value="ALL">ทุกชนิดกีฬา (ทั้งหมด)</option>
+            <option value="ฟุตบอล">ฟุตบอล</option>
+            <option value="อีสปอร์ต">อีสปอร์ต (ROV)</option>
+            <option value="แชร์บอล">แชร์บอล</option>
+            <option value="บาสเกตบอล">บาสเกตบอล</option>
+            <option value="แบดมินตัน">แบดมินตัน</option>
+            <option value="เปตอง">เปตอง</option>
+            <option value="กรีฑา">กรีฑา</option>
+            <option value="วอลเลย์บอลหญิง">วอลเลย์บอลหญิง</option>
+          </select>
+          <select id="categoryFilter">
+            <option value="ALL">ทุกประเภท</option>
+          </select>
+          <select id="teamFilter">
+            <option value="ALL">ทุกมหาวิทยาลัย</option>
+          </select>
+        </div>
+        <div class="toolbar-right">
+          <span id="lastUpdate" class="muted">พร้อมใช้งาน</span>
+          <button class="primary" onclick="loadAllData()">รีเฟรชผล</button>
+          <button id="adminToggleBtn" class="admin-btn" onclick="handleAdminButton()">โหมดแอดมิน</button>
+          <button id="adminManageBtn" class="manage-btn" style="display:none;" onclick="toggleAdminManagePanel()">แก้ไข/เพิ่ม</button>
+        </div>
+      </div>
+
+      <div class="card" id="homeMedalsCard">
+        <div class="card-head">
+          <h2>สรุปเหรียญรางวัลรวม</h2>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="grid-table">
+            <thead>
+              <tr>
+                <th>อันดับ</th>
+                <th>มหาวิทยาลัย</th>
+                <th>ทอง</th>
+                <th>เงิน</th>
+                <th>ทองแดง</th>
+                <th>รวม</th>
+                <th class="admin-col" style="display:none;">บันทึก</th>
+              </tr>
+            </thead>
+            <tbody id="medalsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="teamSportsCard" style="display:none;">
+        <div class="card-head">
+          <h2 id="teamSportsTitle">กีฬาที่เข้าร่วมแข่งขัน</h2>
+          <span id="teamSportsCount" class="muted"></span>
+        </div>
+        <div id="teamSportsBody"></div>
+      </div>
+    </div>
+
+    <div id="adminManagePanel" class="card" style="display:none;border-top-color:#ca8a04;">
+      <div class="card-head">
+        <h2>จัดการชื่อมหาวิทยาลัย &amp; จัดคู่พบกัน (โหมดแอดมิน)</h2>
+        <span class="muted">แก้ไขแล้วมีผลกับตัวกรอง ตารางเหรียญ ผังสาย และตารางกำหนดการทันที</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;">
+          <h3 style="margin:0 0 8px;font-size:0.98rem;color:var(--green-dark);">1. แก้ไขชื่อมหาวิทยาลัย</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <label style="font-size:0.84rem;font-weight:600;">เลือกมหาวิทยาลัยเดิม</label>
+            <select id="renameOldTeamSelect" class="inline-select" style="width:100%;" onchange="onRenameOldTeamChange()"></select>
+            <label style="font-size:0.84rem;font-weight:600;">ชื่อมหาวิทยาลัยใหม่</label>
+            <input type="text" id="renameNewTeamInput" placeholder="พิมพ์ชื่อมหาวิทยาลัยใหม่" style="width:100%;" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" class="save-btn" onclick="applyRenameUniversity()">บันทึกชื่อใหม่ทั้งระบบ</button>
+              <button type="button" onclick="resetUniversityNames()" style="padding:5px 10px;font-size:0.82rem;border-radius:6px;">คืนค่าชื่อเดิม</button>
+            </div>
+            <div id="renameTeamFeedback" class="muted" style="min-height:18px;"></div>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;">
+          <h3 style="margin:0 0 8px;font-size:0.98rem;color:var(--green-dark);">2. แก้การพบกัน / ลำดับสาย (Seeds 1–9)</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <label style="font-size:0.84rem;font-weight:600;">เลือกรายการกีฬา / ประเภท</label>
+            <select id="editBracketProgramSelect" class="inline-select" style="width:100%;" onchange="renderBracketSeedEditor()"></select>
+            <div id="bracketSeedEditorList" style="display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto;padding-right:4px;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" class="save-btn" onclick="saveBracketSeedEditor()">บันทึกคู่พบกัน / สายแข่ง</button>
+              <button type="button" onclick="resetCurrentBracketSeeds()" style="padding:5px 10px;font-size:0.82rem;border-radius:6px;">คืนค่าสายเดิมของรายการนี้</button>
+            </div>
+            <div id="bracketSeedFeedback" class="muted" style="min-height:18px;"></div>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;">
+          <h3 style="margin:0 0 8px;font-size:0.98rem;color:var(--green-dark);">3. เพิ่มชนิดกีฬา / ประเภทการแข่งขันใหม่</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <label style="font-size:0.84rem;font-weight:600;">ชื่อชนิดกีฬา (เช่น ฟุตซอล, วอลเลย์บอลชาย, เทเบิลเทนนิส)</label>
+            <input type="text" id="newSportNameInput" placeholder="พิมพ์ชื่อชนิดกีฬา" style="width:100%;" />
+            <label style="font-size:0.84rem;font-weight:600;">ชื่อประเภท / รายการย่อย (เช่น ฟุตซอลชาย, รุ่นทั่วไป)</label>
+            <input type="text" id="newSportCategoryInput" placeholder="เว้นว่างได้ ระบบจะใช้ชื่อกีฬาเป็นชื่อประเภท" style="width:100%;" />
+            <label style="font-size:0.84rem;font-weight:600;">สนามแข่งขัน (ไม่บังคับ)</label>
+            <input type="text" id="newSportVenueInput" placeholder="เช่น สนามกีฬาในร่ม / โรงยิม 2" style="width:100%;" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" class="save-btn" onclick="addCustomSportProgram()">+ เพิ่มกีฬาและสร้างผังสาย</button>
+              <button type="button" onclick="resetCustomSports()" style="padding:5px 10px;font-size:0.82rem;border-radius:6px;">ลบกีฬาที่เพิ่มเอง</button>
+            </div>
+            <div id="addSportFeedback" class="muted" style="min-height:18px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminBanner" class="admin-banner">
+      <div>
+        <strong>กำลังเปิดโหมดแอดมิน:</strong> พิมพ์สกอร์ สถานะ หรือเหรียญในช่องได้เลย และกด <strong>ดาวน์โหลด CSV สำหรับลง Sheet</strong> เพื่อนำไปอัปเดตใน Google Sheet
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="export-btn" onclick="exportMatchesCSV()">ดาวน์โหลด CSV (Matches)</button>
+        <button class="export-btn" onclick="exportMedalsCSV()">ดาวน์โหลด CSV (Medals)</button>
+      </div>
+    </div>
+
+    <div id="bracketToolbar" class="toolbar" style="display:none;">
+      <div class="filters">
+        <select id="bracketSportFilter">
+          <option value="ALL">ทุกชนิดกีฬา (ทั้งหมด)</option>
+          <option value="ฟุตบอล">ฟุตบอล</option>
+          <option value="อีสปอร์ต">อีสปอร์ต (ROV)</option>
+          <option value="แชร์บอล">แชร์บอล</option>
+          <option value="บาสเกตบอล">บาสเกตบอล</option>
+          <option value="แบดมินตัน">แบดมินตัน</option>
+          <option value="เปตอง">เปตอง</option>
+          <option value="กรีฑา">กรีฑา</option>
+          <option value="วอลเลย์บอลหญิง">วอลเลย์บอลหญิง</option>
+        </select>
+        <select id="bracketCategoryFilter">
+          <option value="ALL">ทุกประเภท</option>
+        </select>
+        <select id="bracketTeamFilter">
+          <option value="ALL">ทุกมหาวิทยาลัย</option>
+        </select>
+      </div>
+      <div class="toolbar-right">
+        <span id="bracketLastUpdate" class="muted">พร้อมใช้งาน</span>
+        <button class="primary" onclick="loadAllData()">รีเฟรชผล</button>
+        <button id="bracketAdminToggleBtn" class="admin-btn" onclick="handleAdminButton()">โหมดแอดมิน</button>
+        <button id="bracketAdminManageBtn" class="manage-btn" style="display:none;" onclick="toggleAdminManagePanel()">แก้ไข/เพิ่ม</button>
+      </div>
+    </div>
+
+    <div class="card" id="bracketSection" style="display:none;">
+      <div class="card-head">
+        <h2 id="bracketTitle">โปรแกรมการแข่งขัน</h2>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span id="bracketSub" class="muted">อ้างอิงจากโปรแกรมการแข่งขัน (9 มหาวิทยาลัย)</span>
+          <button id="bracketSaveTopBtn" class="save-btn" style="display:none;padding:6px 14px;font-size:0.86rem;" onclick="saveAllBracketChanges()">บันทึกผลสาย</button>
+        </div>
+      </div>
+      <div id="bracketContent"></div>
+    </div>
+
+    <div class="card" id="matchesSection" style="display:none;">
+      <div class="card-head">
+        <h2 id="matchesTitle">ตารางการแข่งขันและผลการแข่งขัน</h2>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="grid-table">
+          <thead>
+            <tr>
+              <th>รอบ</th>
+              <th>ทีม A</th>
+              <th>พบ</th>
+              <th>ทีม B</th>
+              <th>สกอร์</th>
+              <th>วัน-เวลา / สนาม</th>
+              <th>สถานะ</th>
+              <th class="admin-col" style="display:none;">บันทึก</th>
+            </tr>
+          </thead>
+          <tbody id="matchesTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="athleticsSection">
+      <div class="card-head">
+        <h2>ผลการแข่งขันกรีฑา</h2>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="grid-table">
+          <thead>
+            <tr>
+              <th>รายการ / ประเภท</th>
+              <th>รอบ</th>
+              <th>วัน-เวลา</th>
+              <th>เหรียญทอง (ที่ 1)</th>
+              <th>เหรียญเงิน (ที่ 2)</th>
+              <th>เหรียญทองแดง (ที่ 3)</th>
+              <th>สถานะ</th>
+            </tr>
+          </thead>
+          <tbody id="athleticsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="culturalSection">
+      <div class="card-head">
+        <h2>ผลการประกวดและลำดับการแสดงทูตวัฒนธรรม (VR NINE SCI GAMES 2026)</h2>
+        <span class="muted">ติดตามรางวัลชนะเลิศ รางวัลพิเศษ และลำดับการแสดงของทั้ง 9 สถาบัน</span>
+      </div>
+
+      <div style="margin-bottom:18px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:1rem;color:var(--green-dark);">รางวัลและการประกาศผลทูตวัฒนธรรม</h3>
+          <div id="culturalAddAwardBar" style="display:none;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input type="text" id="newAwardNameInput" placeholder="ชื่อรางวัล เช่น รางวัลแต่งกายยอดเยี่ยม" style="min-width:220px;" />
+            <select id="newAwardTeamSelect" class="inline-select">
+              <option value="">-- เลือกสถาบันผู้รับรางวัล --</option>
+            </select>
+            <button type="button" class="save-btn" onclick="addCustomCulturalAward()">+ เพิ่มชื่อรางวัล</button>
+          </div>
+        </div>
+        <div id="culturalAwardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;"></div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table class="grid-table">
+          <thead>
+            <tr>
+              <th>ลำดับที่</th>
+              <th>สถาบัน / ทีมที่แสดง</th>
+              <th>สถานที่จัดแสดง</th>
+              <th>รางวัลที่ได้รับ</th>
+            </tr>
+          </thead>
+          <tbody id="culturalBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="floating-mascot">
+      <img
+        id="mascotPhoto"
+        src="logos/Mascot.png"
+        alt="มาสคอตประจำการแข่งขัน"
+        class="mascot-img"
+        onload="document.getElementById('mascotFallback').style.display='none'"
+        onerror="this.style.display='none'; document.getElementById('mascotFallback').style.display='block'"
+      />
+      <svg id="mascotFallback" class="mascot-img" viewBox="0 0 120 120" width="195" height="195" aria-label="มาสคอตนักวิทย์">
+        <ellipse cx="60" cy="62" rx="46" ry="22" transform="rotate(-22 60 62)" fill="none" stroke="#facc15" stroke-width="5" />
+        <rect x="34" y="24" width="52" height="54" rx="14" fill="#e0f2fe" stroke="#0f172a" stroke-width="4" />
+        <path d="M36 48 Q60 42 84 48 L84 64 Q60 70 36 64 Z" fill="#38bdf8" />
+        <circle cx="50" cy="48" r="5" fill="#0f172a" />
+        <circle cx="51.5" cy="46.5" r="1.8" fill="#ffffff" />
+        <path d="M66 45 L75 49 L66 53" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M53 57 Q60 65 67 57 Z" fill="#fb7185" stroke="#0f172a" stroke-width="2.5" />
+        <path d="M28 78 L92 78 L98 102 L22 102 Z" fill="#ffffff" stroke="#0f172a" stroke-width="4" stroke-linejoin="round" />
+        <polygon points="52,78 68,78 60,96" fill="#facc15" stroke="#0f172a" stroke-width="2.5" />
+        <rect x="36" y="102" width="16" height="10" rx="4" fill="#1d4ed8" stroke="#0f172a" stroke-width="3" />
+        <rect x="68" y="102" width="16" height="10" rx="4" fill="#1d4ed8" stroke="#0f172a" stroke-width="3" />
+      </svg>
+    </div>
+  </div>
+
+  <!-- Modal รหัสผ่านแอดมิน -->
+  <div id="adminModal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>เข้าสู่โหมดแอดมิน</h3>
+      <p class="muted" style="margin:0 0 10px;">กรอกรหัสผ่านเพื่อปลดล็อกการแก้ไขสกอร์และข้อมูล</p>
+      <input type="password" id="adminPassInput" placeholder="กรอกรหัสผ่านแอดมิน" style="width:100%;" onkeydown="if(event.key==='Enter') verifyAdminPass()" />
+      <div id="adminError" class="error-msg"></div>
+      <div class="modal-actions">
+        <button onclick="closeAdminModal()">ยกเลิก</button>
+        <button class="primary" onclick="verifyAdminPass()">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
