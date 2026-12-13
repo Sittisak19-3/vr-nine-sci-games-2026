@@ -1,3 +1,51 @@
+// ==========================================
+// 1. ตั้งค่าลิงก์ Google Apps Script Web App
+// ==========================================
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw1g5XUurkmWDBvF0BDnoAwMfgfgFQGLtYBSQst3g6CvQP1TVHFkgdZjfWglzbU9aZc/exec";
+
+// ==========================================
+// 2. ฟังก์ชันส่งข้อมูลไปบันทึกใน Google Sheets
+// ==========================================
+async function syncToGoogleSheet(payload) {
+  if (!APPS_SCRIPT_URL) return;
+
+  try {
+    await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify(payload)
+    });
+    console.log("ส่งข้อมูลไป Google Sheets เรียบร้อยแล้ว");
+  } catch (error) {
+    console.error("เกิดข้อผิดพลาดในการส่งข้อมูลไป Google Sheets:", error);
+  }
+}
+
+// ==========================================
+// 3. ตัวอย่างการเรียกใช้ตอนแอดมินกด "บันทึก"
+// ==========================================
+// นำบรรทัดด้านล่างไปใส่ต่อท้ายฟังก์ชันบันทึกข้อมูลของแต่ละส่วนใน app.js:
+//
+// - กรณีบันทึกผลแข่งขัน (แท็บ matches):
+//   syncToGoogleSheet({ sheet: "matches", rows: matchesData, mode: "replace" });
+//
+// - กรณีบันทึกผลกรีฑา (แท็บ athletics):
+//   syncToGoogleSheet({ sheet: "athletics", rows: athleticsData, mode: "replace" });
+//
+// - กรณีบันทึกตารางเหรียญ (แท็บ medals):
+//   syncToGoogleSheet({ sheet: "medals", rows: medalsData, mode: "replace" });
+//
+// - หรือส่งพร้อมกันทั้ง 3 แท็บในครั้งเดียว:
+//   syncToGoogleSheet({
+//     matches: matchesData,
+//     athletics: athleticsData,
+//     medals: medalsData,
+//     mode: "replace"
+//   });
+
 const ADMIN_PASSCODE = "vr9sci2026";
 let isAdmin = false;
 
