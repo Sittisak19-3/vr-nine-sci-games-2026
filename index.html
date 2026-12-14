@@ -14,17 +14,18 @@
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-logo" id="brandLogoBox">
-          <img src="logos/Mascot.png" alt="VR NINE SCI GAMES 2026" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <img src="logos/11.png" alt="VR NINE SCI GAMES 2026" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
           <span style="display:none;font-weight:800;font-size:0.9rem;">VR9</span>
         </div>
         <div>
-          <h1>ระบบรายงานผลการแข่งขันกีฬามหาวิทยาลัย</h1>
-          <div class="subtitle">9 มหาวิทยาลัย • ผังสายแพ้คัดออก • ตารางแข่งขัน • สรุปเหรียญ • ทูตวัฒนธรรม • VR NINE SCI GAMES 2026</div>
+          <h1>VR NINE SCI GAMES 2026</h1>
+          <div class="subtitle"> ตารางแข่งขัน • สรุปเหรียญ • ทูตวัฒนธรรม • VR NINE SCI GAMES 2026</div>
         </div>
       </div>
       <div class="topbar-actions">
         <span id="lastUpdate" class="status-pill">พร้อมใช้งาน</span>
         <button type="button" class="btn btn-light" onclick="loadAllData()">รีเฟรชผล</button>
+        <button type="button" id="adminManageBtn" class="btn btn-light" style="display:none;" onclick="toggleAdminManagePanel()">จัดการข้อมูล</button>
         <button type="button" id="adminToggleBtn" class="btn btn-accent" onclick="handleAdminButton()">โหมดแอดมิน</button>
       </div>
     </div>
@@ -70,6 +71,49 @@
             <option value="ALL">ทุกมหาวิทยาลัย</option>
           </select>
         </div>
+      </div>
+    </section>
+
+    <section id="adminManagePanel" class="card" style="display:none;border:2px solid var(--yellow-main);">
+      <div class="section-head">
+        <div>
+          <h3>แผงจัดการข้อมูลสำหรับแอดมิน</h3>
+          <p class="muted">แก้ไขชื่อมหาวิทยาลัย เพิ่มชนิดกีฬาใหม่ หรือจัดลำดับสายการแข่งขัน</p>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="toggleAdminManagePanel()">ปิดแผง</button>
+      </div>
+      <div class="admin-grid">
+        <div class="admin-box">
+          <h4>แก้ไขชื่อมหาวิทยาลัย</h4>
+          <select id="renameOldTeamSelect" class="inline-select" onchange="onRenameOldTeamChange()"></select>
+          <input id="renameNewTeamInput" type="text" class="inline-input" placeholder="ระบุชื่อมหาวิทยาลัยใหม่" />
+          <div class="btn-row">
+            <button type="button" class="save-btn" onclick="applyRenameUniversity()">บันทึกชื่อใหม่</button>
+            <button type="button" class="btn btn-ghost" onclick="resetUniversityNames()">คืนค่าชื่อเดิม</button>
+          </div>
+          <div id="renameTeamFeedback" class="muted"></div>
+        </div>
+        <div class="admin-box">
+          <h4>เพิ่มชนิดกีฬาใหม่</h4>
+          <input id="newSportNameInput" type="text" class="inline-input" placeholder="ชื่อชนิดกีฬา เช่น เทเบิลเทนนิส" />
+          <input id="newSportCategoryInput" type="text" class="inline-input" placeholder="ประเภท เช่น ชายเดี่ยว" />
+          <input id="newSportVenueInput" type="text" class="inline-input" placeholder="สนามแข่งขัน (ไม่บังคับ)" />
+          <div class="btn-row">
+            <button type="button" class="save-btn" onclick="addCustomSportProgram()">เพิ่มกีฬา</button>
+            <button type="button" class="btn btn-ghost" onclick="resetCustomSports()">รีเซตกีฬาที่เพิ่ม</button>
+          </div>
+          <div id="addSportFeedback" class="muted"></div>
+        </div>
+      </div>
+      <div class="admin-box" style="margin-top:14px;">
+        <h4>แก้ไขลำดับสาย / คู่พบกัน (9 มหาวิทยาลัย)</h4>
+        <div class="btn-row" style="margin-bottom:10px;">
+          <select id="editBracketProgramSelect" class="inline-select" style="max-width:340px;" onchange="renderBracketSeedEditor()"></select>
+          <button type="button" class="save-btn" onclick="saveBracketSeedEditor()">บันทึกลำดับสาย</button>
+          <button type="button" class="btn btn-ghost" onclick="resetCurrentBracketSeeds()">คืนค่าสายเดิม</button>
+        </div>
+        <div id="bracketSeedEditorList" class="seed-editor-grid"></div>
+        <div id="bracketSeedFeedback" class="muted"></div>
       </div>
     </section>
 

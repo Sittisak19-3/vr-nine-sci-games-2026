@@ -1,7 +1,7 @@
 // ==========================================
 // 1. ตั้งค่าลิงก์ Google Apps Script Web App
 // ==========================================
-const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw1g5XUurkmWDBvF0BDnoAwMfgfgFQGLtYBSQst3g6CvQP1TVHFkgdZjfWglzbU9aZc/exec";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw2FUwJcqawDZ9kY2GD_yGEIC9iYVMHLIee5ZuVBO1UgzBn-_HjjcaIIOojoGJtI8GM/exec";
 
 // ==========================================
 // 2. ฟังก์ชันส่งข้อมูลไปบันทึกใน Google Sheets
@@ -24,35 +24,13 @@ async function syncToGoogleSheet(payload) {
   }
 }
 
-// ==========================================
-// 3. ตัวอย่างการเรียกใช้ตอนแอดมินกด "บันทึก"
-// ==========================================
-// นำบรรทัดด้านล่างไปใส่ต่อท้ายฟังก์ชันบันทึกข้อมูลของแต่ละส่วนใน app.js:
-//
-// - กรณีบันทึกผลแข่งขัน (แท็บ matches):
-//   syncToGoogleSheet({ sheet: "matches", rows: matchesData, mode: "replace" });
-//
-// - กรณีบันทึกผลกรีฑา (แท็บ athletics):
-//   syncToGoogleSheet({ sheet: "athletics", rows: athleticsData, mode: "replace" });
-//
-// - กรณีบันทึกตารางเหรียญ (แท็บ medals):
-//   syncToGoogleSheet({ sheet: "medals", rows: medalsData, mode: "replace" });
-//
-// - หรือส่งพร้อมกันทั้ง 3 แท็บในครั้งเดียว:
-//   syncToGoogleSheet({
-//     matches: matchesData,
-//     athletics: athleticsData,
-//     medals: medalsData,
-//     mode: "replace"
-//   });
-
 const ADMIN_PASSCODE = "vr9sci2026";
 let isAdmin = false;
 
 const SHEET_URLS = {
-  matches: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQL777Fnd3-8ex7jqzB3VMlIuTCf--ntjASqccpEaxk5L8_meGJEdfD2vSQYs0PL2gzM_92xks4K82D/pub?gid=0&single=true&output=csv",
-  athletics: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQL777Fnd3-8ex7jqzB3VMlIuTCf--ntjASqccpEaxk5L8_meGJEdfD2vSQYs0PL2gzM_92xks4K82D/pub?gid=1906026836&single=true&output=csv",
-  medals: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQL777Fnd3-8ex7jqzB3VMlIuTCf--ntjASqccpEaxk5L8_meGJEdfD2vSQYs0PL2gzM_92xks4K82D/pub?gid=747159820&single=true&output=csv"
+  matches: "https://docs.google.com/spreadsheets/d/e/2PACX-1vS6jRYk7tHbn6aI18Nw2fMdxGVDl6KFimTgYGtxM-BBjtfgRLfvwC-tHeNTKb-3uEBtYbjZUyAftfu-/pub?gid=0&single=true&output=csv",
+  athletics: "https://docs.google.com/spreadsheets/d/e/2PACX-1vS6jRYk7tHbn6aI18Nw2fMdxGVDl6KFimTgYGtxM-BBjtfgRLfvwC-tHeNTKb-3uEBtYbjZUyAftfu-/pub?gid=1174832538&single=true&output=csv",
+  medals: "https://docs.google.com/spreadsheets/d/e/2PACX-1vS6jRYk7tHbn6aI18Nw2fMdxGVDl6KFimTgYGtxM-BBjtfgRLfvwC-tHeNTKb-3uEBtYbjZUyAftfu-/pub?gid=1174832538&single=true&output=csv"
 };
 
 const TEAM_LOGOS = {
@@ -206,7 +184,6 @@ function updateMascotBySport() {
   }
 }
 
-
 function buildBracketSheetRows() {
   const rows = [];
   const prefixMap = {
@@ -271,27 +248,46 @@ async function loadAllData() {
         parsedMatches.forEach(row => {
           const key = getMatchResultKey(row.Program_ID, Number(row.Match_No));
           const hasVal = (row.Score_A !== "" && row.Score_A !== undefined) ||
-                       (row.Score_B !== "" && row.Score_B !== undefined) ||
-                       (row.Status && row.Status !== "รอแข่ง");
+            (row.Score_B !== "" && row.Score_B !== undefined) ||
+            (row.Status && row.Status !== "รอแข่ง");
           if (hasVal) {
             fromSheet[key] = {
               scoreA: row.Score_A ?? "",
               scoreB: row.Score_B ?? "",
               status: row.Status || "รอแข่ง",
-              winner: "",
+              winner: row.Winner === row.Team_A ? "A" : (row.Winner === row.Team_B ? "B" : ""),
               winnerChoice: "AUTO"
             };
           }
         });
+
         if (Object.keys(fromSheet).length > 0) {
-          bracketResults = { ...fromSheet, ...bracketResults };
+          const merged = { ...fromSheet, ...bracketResults };
+          Object.entries(fromSheet).forEach(([k, val]) => {
+            const existing = bracketResults[k];
+            const existingHasResult = Boolean(
+              existing && (
+                existing.status === "จบการแข่งขัน" ||
+                existing.winner === "A" ||
+                existing.winner === "B" ||
+                (existing.scoreA !== "" && existing.scoreA !== undefined) ||
+                (existing.scoreB !== "" && existing.scoreB !== undefined)
+              )
+            );
+            if (!existingHasResult) {
+              merged[k] = val;
+            }
+          });
+          bracketResults = merged;
           localStorage.setItem("vr9_bracket_results_v2", JSON.stringify(bracketResults));
         }
       }
     }
 
     const parsedAthletics = parseCSV(await aRes.text());
-    athleticsData = parsedAthletics;
+    if (parsedAthletics.length > 0 && (parsedAthletics[0].Category || parsedAthletics[0].Rank_1_Gold)) {
+      athleticsData = parsedAthletics;
+    }
 
     const parsedMedals = parseCSV(await mdRes.text());
     if (parsedMedals.length > 0 && parsedMedals[0].Team) {
@@ -467,24 +463,37 @@ function exportMedalsCSV() {
 
 function renderMedals() {
   const medalsCard = document.getElementById("homeMedalsCard");
-  const sportFilterVal = document.getElementById("sportFilter").value;
+  const medalsBody = document.getElementById("medalsBody");
+  const sportEl = document.getElementById("sportFilter");
+  const teamEl = document.getElementById("teamFilter");
+
+  const sportFilterVal = sportEl ? sportEl.value : "ALL";
   const showMedals = activePage === "home" && sportFilterVal === "ALL";
   if (medalsCard) medalsCard.style.display = showMedals ? "block" : "none";
-  if (!showMedals) return;
+  if (!showMedals || !medalsBody) return;
 
-  const teamFilter = document.getElementById("teamFilter").value;
-  const sorted = [...medalsData]
+  const teamFilterVal = teamEl ? teamEl.value : "ALL";
+  const sourceMedals = getComputedMedalsData();
+
+  const sorted = [...sourceMedals]
     .map(d => {
       const g = Number(d.Gold) || 0;
       const s = Number(d.Silver) || 0;
       const b = Number(d.Bronze) || 0;
       return { ...d, Gold: g, Silver: s, Bronze: b, Total: g + s + b };
     })
-    .sort((a, b) => b.Gold - a.Gold || b.Silver - a.Silver || b.Bronze - a.Bronze)
-    .filter(d => teamFilter === "ALL" || d.Team === teamFilter);
+    .sort((a, b) =>
+      b.Gold - a.Gold ||
+      b.Silver - a.Silver ||
+      b.Bronze - a.Bronze ||
+      b.Total - a.Total ||
+      a.Team.localeCompare(b.Team, "th")
+    )
+    .filter(d => teamFilterVal === "ALL" || d.Team === teamFilterVal);
 
-  document.getElementById("medalsBody").innerHTML = sorted.map((d, i) => {
+  medalsBody.innerHTML = sorted.map((d, i) => {
     const safeId = encodeURIComponent(d.Team);
+    const safeTeamArg = String(d.Team).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     return `
       <tr>
         <td><strong>${i + 1}</strong></td>
@@ -494,7 +503,7 @@ function renderMedals() {
         <td>${isAdmin ? `<input id="mb-${safeId}" type="number" min="0" class="score-input" value="${d.Bronze}">` : d.Bronze}</td>
         <td><strong>${d.Total}</strong></td>
         <td class="admin-col" style="display:${isAdmin ? "table-cell" : "none"};">
-          <button class="save-btn" onclick="saveMedalRow('${d.Team.replace(/'/g, "\\'")}')">บันทึก</button>
+          <button class="save-btn" onclick="saveMedalRow('${safeTeamArg}')">บันทึก</button>
         </td>
       </tr>
     `;
@@ -718,6 +727,20 @@ function getScheduleRowsForProgram(prog, progRes = null) {
     ? ["โรงยิม 3", "โรงยิม 3", "โรงยิม 3", "โรงยิม 3", "โรงยิม 3", "โรงยิม 3", "โรงยิม 3", "โรงยิม 3"]
     : [v1, v2, v1, v2, v1, v2, v1, v1];
 
+  const resolveWinnerName = (wObj, fallbackText) => {
+    if (!wObj) return { name: fallbackText, isRef: true };
+    const candidate = wObj.name || fallbackText;
+    const isRealTeam = Boolean(
+      candidate &&
+      !String(candidate).startsWith("ผู้ชนะ") &&
+      !String(candidate).startsWith("แชมป์")
+    );
+    return {
+      name: isRealTeam ? candidate : fallbackText,
+      isRef: !isRealTeam
+    };
+  };
+
   const base = [
     { pair: 1, a: s[1].team, b: s[2].team, isRefA: false, isRefB: false, round: "รอบคัดเลือก", time: times[0], venue: venues[0] },
     { pair: 2, a: s[3].team, b: s[4].team, isRefA: false, isRefB: false, round: "รอบคัดเลือก", time: times[1], venue: venues[1] },
@@ -729,34 +752,41 @@ function getScheduleRowsForProgram(prog, progRes = null) {
     { pair: 8, a: "ผู้ชนะคู่ที่ 7", b: "ผู้ชนะคู่ที่ 6", isRefA: true, isRefB: true, round: "ชิงชนะเลิศ", time: times[7], venue: venues[7] }
   ].map(r => {
     if (!progRes) return r;
-    if (r.pair === 5 && progRes.m1.winner.isResolved) {
-      return { ...r, b: progRes.m1.winner.name, isRefB: false };
+    if (r.pair === 5) {
+      const w1Info = resolveWinnerName(progRes.m1?.winner, "ผู้ชนะคู่ที่ 1");
+      return { ...r, b: w1Info.name, isRefB: w1Info.isRef };
     }
     if (r.pair === 6) {
+      const w3Info = resolveWinnerName(progRes.m3?.winner, "ผู้ชนะคู่ที่ 3");
+      const w4Info = resolveWinnerName(progRes.m4?.winner, "ผู้ชนะคู่ที่ 4");
       return {
         ...r,
-        a: progRes.m3.winner.isResolved ? progRes.m3.winner.name : r.a,
-        isRefA: !progRes.m3.winner.isResolved,
-        b: progRes.m4.winner.isResolved ? progRes.m4.winner.name : r.b,
-        isRefB: !progRes.m4.winner.isResolved
+        a: w3Info.name,
+        isRefA: w3Info.isRef,
+        b: w4Info.name,
+        isRefB: w4Info.isRef
       };
     }
     if (r.pair === 7) {
+      const w5Info = resolveWinnerName(progRes.m5?.winner, "ผู้ชนะคู่ที่ 5");
+      const w2Info = resolveWinnerName(progRes.m2?.winner, "ผู้ชนะคู่ที่ 2");
       return {
         ...r,
-        a: progRes.m5.winner.isResolved ? progRes.m5.winner.name : r.a,
-        isRefA: !progRes.m5.winner.isResolved,
-        b: progRes.m2.winner.isResolved ? progRes.m2.winner.name : r.b,
-        isRefB: !progRes.m2.winner.isResolved
+        a: w5Info.name,
+        isRefA: w5Info.isRef,
+        b: w2Info.name,
+        isRefB: w2Info.isRef
       };
     }
     if (r.pair === 8) {
+      const w7Info = resolveWinnerName(progRes.m7?.winner, "ผู้ชนะคู่ที่ 7");
+      const w6Info = resolveWinnerName(progRes.m6?.winner, "ผู้ชนะคู่ที่ 6");
       return {
         ...r,
-        a: progRes.m7.winner.isResolved ? progRes.m7.winner.name : r.a,
-        isRefA: !progRes.m7.winner.isResolved,
-        b: progRes.m6.winner.isResolved ? progRes.m6.winner.name : r.b,
-        isRefB: !progRes.m6.winner.isResolved
+        a: w7Info.name,
+        isRefA: w7Info.isRef,
+        b: w6Info.name,
+        isRefB: w6Info.isRef
       };
     }
     return r;
@@ -1123,6 +1153,102 @@ function renderHomeOverview() {
   }
 }
 
+function renderMedalLeaders() {
+  const homeSec = document.getElementById("homeSection");
+  if (!homeSec) return;
+
+  const medals = typeof getComputedMedalsData === "function" ? getComputedMedalsData() : [];
+
+  const shortName = (name) =>
+    String(name || "")
+      .replace(/^มหาวิทยาลัยราชภัฏ/, "มรภ.")
+      .replace(/^มหาวิทยาลัย/, "ม.")
+      .replace(/\s*ในพระบรมราชูปถัมภ์/g, "")
+      .trim();
+
+  const buildLeaderInfo = (fieldKey) => {
+    const maxVal = Math.max(0, ...medals.map(m => Number(m[fieldKey]) || 0));
+    if (maxVal <= 0) {
+      return {
+        maxVal: 0,
+        teams: [],
+        label: "รอผล",
+        sub: "ยังไม่มีผู้ได้รับเหรียญ"
+      };
+    }
+    const winners = medals
+      .filter(m => (Number(m[fieldKey]) || 0) === maxVal)
+      .map(m => m.Team);
+
+    return {
+      maxVal,
+      teams: winners,
+      label: winners.map(shortName).join(" / "),
+      sub: winners.length > 1
+        ? `ผู้นำร่วม ${winners.length} สถาบัน (${maxVal} เหรียญ)`
+        : `ผู้นำปัจจุบัน (${maxVal} เหรียญ)`
+    };
+  };
+
+  const cardsConfig = [
+    { key: "gold", title: "เหรียญทอง", accent: "#eab308", info: buildLeaderInfo("Gold") },
+    { key: "silver", title: "เหรียญเงิน", accent: "#94a3b8", info: buildLeaderInfo("Silver") },
+    { key: "bronze", title: "เหรียญทองแดง", accent: "#f97316", info: buildLeaderInfo("Bronze") }
+  ];
+
+  // ซ่อนกล่องสถิติ 4 ช่องเดิมในหน้าหลัก
+  homeSec.querySelectorAll(".home-stat-num").forEach(numEl => {
+    const statBox = numEl.closest(".home-stat-card, .stat-card, .home-stat-item") || numEl.parentElement;
+    if (statBox) statBox.style.display = "none";
+  });
+  homeSec.querySelectorAll("div").forEach(el => {
+    if (el.id === "medalLeadersGrid") return;
+    if (el.children.length >= 3 && el.textContent.includes("เหรียญรางวัลรวมในระบบ")) {
+      el.style.display = "none";
+    }
+  });
+
+  // ค้นหากล่องแบนเนอร์เขียวจากข้อความ "ยินดีต้อนรับ" โดยตรง
+  const welcomeNode = [...homeSec.querySelectorAll("h1, h2, h3, h4, p, div, span")].find(el =>
+    el.children.length === 0 && el.textContent.includes("ยินดีต้อนรับ")
+  );
+  const bannerBox = welcomeNode
+    ? welcomeNode.closest("section, article, .card, .hero, .banner, div[class*='hero'], div[class*='banner'], div[class*='card']") || welcomeNode.parentElement
+    : homeSec.firstElementChild;
+
+  let gridEl = document.getElementById("medalLeadersGrid");
+  if (!gridEl) {
+    gridEl = document.createElement("div");
+    gridEl.id = "medalLeadersGrid";
+    gridEl.className = "medal-leaders-grid";
+  }
+
+  // วางไว้ท้ายกล่องแบนเนอร์เขียว (ด้านล่างข้อความ "ยินดีต้อนรับ..." และคำอธิบาย)
+  if (bannerBox && gridEl.parentElement !== bannerBox) {
+    bannerBox.appendChild(gridEl);
+  } else if (bannerBox && bannerBox.lastElementChild !== gridEl) {
+    bannerBox.appendChild(gridEl);
+  }
+
+  gridEl.innerHTML = cardsConfig.map(c => {
+    const logosHTML = c.info.teams.length
+      ? `<div class="medal-leader-logos">${c.info.teams.map(t => logoHTML(t)).join("")}</div>`
+      : `<div class="medal-leader-logos empty"><span class="medal-leader-placeholder">-</span></div>`;
+
+    return `
+      <div class="medal-leader-card" style="--medal-accent:${c.accent};">
+        <div class="medal-leader-head">
+          <span class="medal-leader-title">${c.title}</span>
+          ${c.info.maxVal > 0 ? `<span class="medal-leader-count">${c.info.maxVal} เหรียญ</span>` : `<span class="medal-leader-count muted-pill">รอผล</span>`}
+        </div>
+        ${logosHTML}
+        <div class="medal-leader-names" title="${c.info.teams.join(", ")}">${c.info.label}</div>
+        <div class="medal-leader-sub">${c.info.sub}</div>
+      </div>
+    `;
+  }).join("");
+}
+
 function syncFilterControls(source = "main") {
   const mainSport = document.getElementById("sportFilter");
   const mainCat = document.getElementById("categoryFilter");
@@ -1272,8 +1398,13 @@ function renderTeamSports() {
 }
 
 function renderAll() {
+  const mainFilterBar = document.getElementById("mainFilterBar");
+  if (mainFilterBar) {
+    mainFilterBar.style.display = activePage === "brackets" ? "none" : "block";
+  }
   syncFilterControls("main");
   renderHomeOverview();
+  renderMedalLeaders();
   renderMedals();
   renderTeamSports();
   renderMatches();
@@ -1285,6 +1416,34 @@ function renderAll() {
   renderBackButton();
   updateMascotBySport();
   populateAdminManageControls();
+  hideDuplicateBracketToolbar();
+  //renderBracketResetBox();
+}
+
+
+
+function hideDuplicateBracketToolbar() {
+  // หาปุ่ม/องค์ประกอบที่มีคำว่า "โหมดแอดมิน" ทั้งหมดในหน้า
+  const adminNodes = [...document.querySelectorAll("button, a, div, span")].filter(el => {
+    const txt = (el.textContent || "").trim();
+    return txt === "โหมดแอดมิน" || (txt.includes("โหมดแอดมิน") && el.children.length === 0);
+  });
+
+  // กรองเอาเฉพาะตัวที่มองเห็นอยู่
+  const visibleAdminNodes = adminNodes.filter(el => el.offsetParent !== null);
+
+  // ถ้ามีปุ่มโหมดแอดมินมากกว่า 1 จุด ให้ซ่อนแถบของตัวที่ 2 เป็นต้นไป
+  if (visibleAdminNodes.length > 1) {
+    visibleAdminNodes.slice(1).forEach(btn => {
+      const row =
+        btn.closest(".filter-bar, .toolbar, .controls, .bracket-header, .section-toolbar, .flex, .row") ||
+        btn.parentElement?.parentElement ||
+        btn.parentElement;
+      if (row) {
+        row.style.setProperty("display", "none", "important");
+      }
+    });
+  }
 }
 
 function onSportFilterChanged(newSport) {
@@ -1368,53 +1527,182 @@ function getMatchResultKey(progId, matchNo) {
 
 function computeBracketProgression(prog) {
   const s = prog.seeds;
-  const getWinner = (matchNo, teamA, teamB, defaultLabel) => {
+
+  const isPlaceholder = (name) => {
+    if (!name) return true;
+    const str = String(name).trim();
+    return !str || str.startsWith("ผู้ชนะ") || str.startsWith("แชมป์") || str === "ทีม A" || str === "ทีม B";
+  };
+
+  const resolveWinner = (matchNo, teamA, teamB, defaultLabel) => {
     const rec = bracketResults[getMatchResultKey(prog.id, matchNo)];
-    if (!rec) return { name: defaultLabel, isResolved: false };
-    const hasScoreA = rec.scoreA !== "" && rec.scoreA !== null && rec.scoreA !== undefined;
-    const hasScoreB = rec.scoreB !== "" && rec.scoreB !== null && rec.scoreB !== undefined;
-    const a = Number(rec.scoreA);
-    const b = Number(rec.scoreB);
-    const validA = Boolean(teamA && !teamA.startsWith("ผู้ชนะ"));
-    const validB = Boolean(teamB && !teamB.startsWith("ผู้ชนะ"));
+    const validA = !isPlaceholder(teamA);
+    const validB = !isPlaceholder(teamB);
+
+    if (!rec) return { name: defaultLabel, isResolved: false, previewName: defaultLabel };
+
+    const st = String(rec.status || "").trim();
+    const isDone = st === "จบการแข่งขัน" || st.includes("จบ");
 
     if ((rec.winnerChoice === "A" || rec.winner === "A") && validA) {
-      return { name: teamA, isResolved: true };
+      return { name: teamA, isResolved: isDone, previewName: teamA };
     }
     if ((rec.winnerChoice === "B" || rec.winner === "B") && validB) {
-      return { name: teamB, isResolved: true };
+      return { name: teamB, isResolved: isDone, previewName: teamB };
     }
 
-    if (
-      validA && validB &&
-      hasScoreA && hasScoreB &&
-      !Number.isNaN(a) && !Number.isNaN(b) &&
-      a !== b
-    ) {
-      return { name: a > b ? teamA : teamB, isResolved: true };
+    const rawA = String(rec.scoreA ?? "").trim();
+    const rawB = String(rec.scoreB ?? "").trim();
+    const hasAnyScore = rawA !== "" || rawB !== "";
+    const a = rawA === "" ? 0 : Number(rawA);
+    const b = rawB === "" ? 0 : Number(rawB);
+
+    if (validA && validB && hasAnyScore && !Number.isNaN(a) && !Number.isNaN(b) && a !== b) {
+      const leadTeam = a > b ? teamA : teamB;
+      return { name: leadTeam, isResolved: isDone, previewName: leadTeam };
     }
-    return { name: defaultLabel, isResolved: false };
+
+    return { name: defaultLabel, isResolved: false, previewName: defaultLabel };
   };
 
-  const w1 = getWinner(1, s[1].team, s[2].team, "ผู้ชนะคู่ที่ 1");
-  const w2 = getWinner(2, s[3].team, s[4].team, "ผู้ชนะคู่ที่ 2");
-  const w3 = getWinner(3, s[5].team, s[6].team, "ผู้ชนะคู่ที่ 3");
-  const w4 = getWinner(4, s[7].team, s[8].team, "ผู้ชนะคู่ที่ 4");
-  const w5 = getWinner(5, s[0].team, w1.name, "ผู้ชนะคู่ที่ 5");
-  const w6 = getWinner(6, w3.name, w4.name, "ผู้ชนะคู่ที่ 6");
-  const w7 = getWinner(7, w5.name, w2.name, "ผู้ชนะคู่ที่ 7");
-  const w8 = getWinner(8, w7.name, w6.name, `แชมป์ ${prog.title}`);
+  const pickTeam = (wObj, fallbackLabel) => {
+    if (!wObj) return fallbackLabel;
+    if (wObj.isResolved && !isPlaceholder(wObj.name)) return wObj.name;
+    if (wObj.previewName && !isPlaceholder(wObj.previewName)) return wObj.previewName;
+    return fallbackLabel;
+  };
+
+  const m1A = s[1].team, m1B = s[2].team;
+  const w1 = resolveWinner(1, m1A, m1B, "ผู้ชนะคู่ที่ 1");
+
+  const m2A = s[3].team, m2B = s[4].team;
+  const w2 = resolveWinner(2, m2A, m2B, "ผู้ชนะคู่ที่ 2");
+
+  const m3A = s[5].team, m3B = s[6].team;
+  const w3 = resolveWinner(3, m3A, m3B, "ผู้ชนะคู่ที่ 3");
+
+  const m4A = s[7].team, m4B = s[8].team;
+  const w4 = resolveWinner(4, m4A, m4B, "ผู้ชนะคู่ที่ 4");
+
+  const m5A = s[0].team;
+  const m5B = pickTeam(w1, "ผู้ชนะคู่ที่ 1");
+  const w5 = resolveWinner(5, m5A, m5B, "ผู้ชนะคู่ที่ 5");
+
+  const m6A = pickTeam(w3, "ผู้ชนะคู่ที่ 3");
+  const m6B = pickTeam(w4, "ผู้ชนะคู่ที่ 4");
+  const w6 = resolveWinner(6, m6A, m6B, "ผู้ชนะคู่ที่ 6");
+
+  const m7A = pickTeam(w5, "ผู้ชนะคู่ที่ 5");
+  const m7B = pickTeam(w2, "ผู้ชนะคู่ที่ 2");
+  const w7 = resolveWinner(7, m7A, m7B, "ผู้ชนะคู่ที่ 7");
+
+  const m8A = pickTeam(w7, "ผู้ชนะคู่ที่ 7");
+  const m8B = pickTeam(w6, "ผู้ชนะคู่ที่ 6");
+  const w8 = resolveWinner(8, m8A, m8B, `แชมป์ ${prog.title}`);
 
   return {
-    m1: { no: 1, a: s[1].team, b: s[2].team, winner: w1 },
-    m2: { no: 2, a: s[3].team, b: s[4].team, winner: w2 },
-    m3: { no: 3, a: s[5].team, b: s[6].team, winner: w3 },
-    m4: { no: 4, a: s[7].team, b: s[8].team, winner: w4 },
-    m5: { no: 5, a: s[0].team, b: w1.name, winner: w5 },
-    m6: { no: 6, a: w3.name, b: w4.name, winner: w6 },
-    m7: { no: 7, a: w5.name, b: w2.name, winner: w7 },
-    m8: { no: 8, a: w7.name, b: w6.name, winner: w8 }
+    m1: { no: 1, label: "คู่ที่ 1", a: m1A, b: m1B, winner: w1 },
+    m2: { no: 2, label: "คู่ที่ 2", a: m2A, b: m2B, winner: w2 },
+    m3: { no: 3, label: "คู่ที่ 3", a: m3A, b: m3B, winner: w3 },
+    m4: { no: 4, label: "คู่ที่ 4", a: m4A, b: m4B, winner: w4 },
+    m5: { no: 5, label: "คู่ที่ 5", a: m5A, b: m5B, winner: w5 },
+    m6: { no: 6, label: "คู่ที่ 6", a: m6A, b: m6B, winner: w6 },
+    m7: { no: 7, label: "คู่ที่ 7", a: m7A, b: m7B, winner: w7 },
+    m8: { no: 8, label: "คู่ที่ 8", a: m8A, b: m8B, winner: w8 }
   };
+}
+
+function getLoserTeamOfMatch(mInfo, rec) {
+  if (!mInfo || !rec) return "";
+  const isPlaceholder = (name) => {
+    if (!name) return true;
+    const str = String(name).trim();
+    return !str || str.startsWith("ผู้ชนะ") || str.startsWith("แชมป์") || str === "ทีม A" || str === "ทีม B";
+  };
+
+  const teamA = mInfo.a;
+  const teamB = mInfo.b;
+  if (isPlaceholder(teamA) || isPlaceholder(teamB)) return "";
+
+  const winnerName = mInfo.winner && mInfo.winner.isResolved ? mInfo.winner.name : "";
+  if (winnerName === teamA) return teamB;
+  if (winnerName === teamB) return teamA;
+
+  const numA = Number(rec.scoreA);
+  const numB = Number(rec.scoreB);
+  if (rec.scoreA !== "" && rec.scoreB !== "" && !Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
+    return numA > numB ? teamB : teamA;
+  }
+
+  return "";
+}
+
+function getComputedMedalsData() {
+  const counts = {};
+  Object.keys(TEAM_LOGOS).forEach(team => {
+    counts[team] = { Team: team, Gold: 0, Silver: 0, Bronze: 0, Total: 0 };
+  });
+
+  const addMedal = (teamName, type) => {
+    if (!teamName) return;
+    const normTarget = String(teamName).replace(/\s*ในพระบรมราชูปถัมภ์/g, "").trim();
+    const matchedKey = Object.keys(counts).find(k =>
+      k === teamName || k.replace(/\s*ในพระบรมราชูปถัมภ์/g, "").trim() === normTarget
+    );
+    const key = matchedKey || teamName;
+    if (!counts[key]) {
+      counts[key] = { Team: key, Gold: 0, Silver: 0, Bronze: 0, Total: 0 };
+    }
+    counts[key][type] += 1;
+    counts[key].Total = counts[key].Gold + counts[key].Silver + counts[key].Bronze;
+  };
+
+  PDF_BRACKET_PROGRAMS.forEach(prog => {
+    const progRes = computeBracketProgression(prog);
+
+    const rec8 = bracketResults[getMatchResultKey(prog.id, 8)];
+    const m8Finished = rec8 && (rec8.status === "จบการแข่งขัน" || String(rec8.status || "").includes("จบ"));
+    if (m8Finished && progRes.m8 && progRes.m8.winner && progRes.m8.winner.isResolved) {
+      const goldTeam = progRes.m8.winner.name;
+      const silverTeam = getLoserTeamOfMatch(progRes.m8, rec8);
+      addMedal(goldTeam, "Gold");
+      addMedal(silverTeam, "Silver");
+    }
+
+    [6, 7].forEach(semiNo => {
+      const recSemi = bracketResults[getMatchResultKey(prog.id, semiNo)];
+      const mInfo = progRes["m" + semiNo];
+      const hasResult = recSemi && (
+        recSemi.status === "จบการแข่งขัน" ||
+        String(recSemi.status || "").includes("จบ") ||
+        recSemi.winner === "A" ||
+        recSemi.winner === "B" ||
+        (mInfo && mInfo.winner && mInfo.winner.isResolved)
+      );
+      if (hasResult && mInfo) {
+        const bronzeTeam = getLoserTeamOfMatch(mInfo, recSemi);
+        addMedal(bronzeTeam, "Bronze");
+      }
+    });
+  });
+
+  if (Array.isArray(athleticsData)) {
+    athleticsData.forEach(a => {
+      const st = String(a.Status || "").trim();
+      if (st === "จบการแข่งขัน" || st.includes("จบ")) {
+        if (a.Rank_1_Gold) addMedal(a.Rank_1_Gold, "Gold");
+        if (a.Rank_2_Silver) addMedal(a.Rank_2_Silver, "Silver");
+        if (a.Rank_3_Bronze) {
+          String(a.Rank_3_Bronze).split(/[,/&]/).forEach(t => {
+            if (t.trim()) addMedal(t.trim(), "Bronze");
+          });
+        }
+      }
+    });
+  }
+
+  medalsData = Object.values(counts);
+  return medalsData;
 }
 
 function collectSingleBracketMatch(progId, matchNo) {
@@ -1428,27 +1716,24 @@ function collectSingleBracketMatch(progId, matchNo) {
   const prev = bracketResults[key] || {};
   const scoreA = elA ? elA.value.trim() : (prev.scoreA ?? "");
   const scoreB = elB ? elB.value.trim() : (prev.scoreB ?? "");
-  let status = elSt ? elSt.value : (prev.status ?? "รอแข่ง");
+  const status = elSt ? elSt.value : (prev.status ?? "รอแข่ง");
   const winnerChoice = elWin ? elWin.value : (prev.winnerChoice ?? "AUTO");
 
-  if (
-    status === "รอแข่ง" &&
-    scoreA !== "" && scoreB !== "" &&
-    !Number.isNaN(Number(scoreA)) && !Number.isNaN(Number(scoreB)) &&
-    Number(scoreA) !== Number(scoreB)
-  ) {
-    status = "จบการแข่งขัน";
-  }
-
   let winner = "";
-  if (status === "จบการแข่งขัน" || (scoreA !== "" && scoreB !== "" && !Number.isNaN(Number(scoreA)) && !Number.isNaN(Number(scoreB)) && Number(scoreA) !== Number(scoreB))) {
+  if (status === "จบการแข่งขัน") {
     const numA = Number(scoreA);
     const numB = Number(scoreB);
-    if (winnerChoice === "A" || winnerChoice === "B") winner = winnerChoice;
-    else if (scoreA !== "" && scoreB !== "" && !Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
+    if (winnerChoice === "A" || winnerChoice === "B") {
+      winner = winnerChoice;
+    } else if (
+      scoreA !== "" && scoreB !== "" &&
+      !Number.isNaN(numA) && !Number.isNaN(numB) &&
+      numA !== numB
+    ) {
       winner = numA > numB ? "A" : "B";
     }
   }
+
   bracketResults[key] = { scoreA, scoreB, status, winner, winnerChoice };
 }
 
@@ -1492,33 +1777,56 @@ function closeBracketEditor() {
 function renderAdvBoxHTML(progId, matchNo, info, extraClass = "", fallbackTeam = "") {
   const rawRec = bracketResults[getMatchResultKey(progId, matchNo)];
   const rec = rawRec || { scoreA: "", scoreB: "", status: "รอแข่ง", winnerChoice: "AUTO" };
-  const isPlayed = rec.status === "จบการแข่งขัน" || rec.status === "กำลังแข่ง";
+  const isFinished = rec.status === "จบการแข่งขัน";
+  const isLive = rec.status === "กำลังแข่ง";
+  const isPlayed = isFinished || isLive;
   const hasScore = isPlayed && rawRec && (rec.scoreA !== "" || rec.scoreB !== "");
-  const scoreLabel = hasScore ? `${rec.scoreA || 0} - ${rec.scoreB || 0}` : "";
-  const displayTeam = info.winner.isResolved ? info.winner.name : (fallbackTeam || info.winner.name);
-  const hasTeamLogo = Boolean(TEAM_LOGOS[displayTeam]);
+
+  const resolvedWinner = isFinished && info.winner.isResolved ? info.winner.name : "";
+  const isResolvedNow = Boolean(isFinished && resolvedWinner);
   const isSelectedEditor = isAdmin && activeBracketEditor &&
     activeBracketEditor.progId === progId && activeBracketEditor.matchNo === matchNo;
 
+  // เปลี่ยนหัวด้านบนของกล่องให้เป็น "คู่ที่ X" เสมอ
+  const matchHeaderText = `คู่ที่ ${matchNo}`;
+
   const boxStyle = isSelectedEditor
     ? "background:#fef9c3;border:2px solid #ca8a04;color:#064e3b;font-weight:700;"
-    : info.winner.isResolved
+    : isResolvedNow
       ? "background:#ecfdf5;border:1.5px solid #047857;color:#064e3b;font-weight:700;"
       : "background:#fff;border:1.5px solid #94a3b8;color:#334155;";
 
-  const scoreBadgeHTML = scoreLabel ? `<span class="adv-score-badge">${scoreLabel}</span>` : "";
+  const teamAName = (info && info.a) ? info.a : "ทีม A";
+  const teamBName = (info && info.b) ? info.b : "ทีม B";
+  const scoreAVal = rec.scoreA !== "" && rec.scoreA !== null && rec.scoreA !== undefined ? rec.scoreA : 0;
+  const scoreBVal = rec.scoreB !== "" && rec.scoreB !== null && rec.scoreB !== undefined ? rec.scoreB : 0;
+  const isWinA = (rec.winner === "A" || rec.winnerChoice === "A") || (Number(scoreAVal) > Number(scoreBVal));
+  const isWinB = (rec.winner === "B" || rec.winnerChoice === "B") || (Number(scoreBVal) > Number(scoreAVal));
+
+  const insideScoreHTML = hasScore ? `
+    <div class="adv-inside-score">
+      <div class="adv-inside-row ${isWinA ? "is-win" : ""}">
+        <span class="adv-inside-name">${teamAName}</span>
+        <span class="adv-inside-num">${scoreAVal}</span>
+      </div>
+      <div class="adv-inside-row ${isWinB ? "is-win" : ""}">
+        <span class="adv-inside-name">${teamBName}</span>
+        <span class="adv-inside-num">${scoreBVal}</span>
+      </div>
+    </div>
+  ` : "";
+
   const adminAttrs = isAdmin
     ? `class="adv-box admin-editable ${extraClass}" onclick="openBracketEditor('${progId}', ${matchNo}, event)" title="คลิกเพื่อแก้สกอร์คู่ที่ ${matchNo}"`
     : `class="adv-box ${extraClass}"`;
 
   return `
     <div ${adminAttrs} style="${boxStyle}">
-      <div class="adv-inner" style="${scoreBadgeHTML ? "" : "justify-content:center;"}">
-        <div class="adv-team-wrap" style="${scoreBadgeHTML ? "" : "justify-content:center;text-align:center;"}">
-          ${hasTeamLogo ? logoHTML(displayTeam) : ""}
-          <span>${displayTeam}</span>
+      <div class="adv-inner" style="justify-content:center;">
+        <div class="adv-team-wrap" style="justify-content:center;text-align:center;">
+          <span>${matchHeaderText}</span>
         </div>
-        ${scoreBadgeHTML}
+        ${insideScoreHTML}
       </div>
     </div>
   `;
@@ -1545,7 +1853,7 @@ function buildBracketPopoverHTML(prog, progRes) {
         <div><strong>B:</strong> ${mInfo.b}</div>
       </div>
       <div class="pop-row">
-        <label style="font-weight:600;">สกอร์ (A - B)</label>
+        <label style="font-weight:600;">สกอร์ </label>
         <div class="pop-scores">
           <input id="b-sa-${prog.id}-${mNo}" type="number" min="0" class="score-input" style="width:62px;" value="${rec.scoreA}" placeholder="A">
           <span>-</span>
@@ -1588,44 +1896,56 @@ function buildSingleBracketHTML(prog, selectedTeam) {
   const totalH = h + padTop * 2;
   const ySeed = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => padTop + i * rowStep + rowStep / 2);
 
-  const yPair23 = (ySeed[1] + ySeed[2]) / 2;
-  const yPair45 = (ySeed[3] + ySeed[4]) / 2;
-  const yPair67 = (ySeed[5] + ySeed[6]) / 2;
-  const yPair89 = (ySeed[7] + ySeed[8]) / 2;
-  const yUpperGroup = (yPair23 + yPair45) / 2;
-  const ySemiTop = (ySeed[0] + yUpperGroup) / 2;
-  const ySemiBottom = (yPair67 + yPair89) / 2;
-  const yChamp = (ySemiTop + ySemiBottom) / 2;
+  const yPair1 = (ySeed[1] + ySeed[2]) / 2;
+  const yPair2 = (ySeed[3] + ySeed[4]) / 2;
+  const yPair3 = (ySeed[5] + ySeed[6]) / 2;
+  const yPair4 = (ySeed[7] + ySeed[8]) / 2;
 
+  const yMatch5 = (ySeed[0] + yPair1) / 2;
+  const yMatch7 = (yMatch5 + yPair2) / 2;
+  const yMatch6 = (yPair3 + yPair4) / 2;
+  const yMatch8 = (yMatch7 + yMatch6) / 2;
+
+  const stageW = 1230;
   const lineColor = "#2f855a";
-  const c1Start = 236, c1End = 314, c1Mid = 275;
-  const c2Start = 534, c2End = 622, c2JoinUpper = 572, c2Spine = 598;
-  const c3Start = 832, c3End = 920, c3Mid = 876;
-  const stageW = 1060;
 
-  const overlaySVG = `
-    <svg class="bracket-lines-overlay" width="${stageW}" height="${totalH}" viewBox="0 0 ${stageW} ${totalH}" shape-rendering="crispEdges">
-      <path d="
-        M ${c1Start} ${ySeed[0]} H ${c2Spine}
-        M ${c2Spine} ${ySeed[0]} V ${yUpperGroup}
-        M ${c1Start} ${ySeed[1]} H ${c1Mid} V ${ySeed[2]} H ${c1Start}
-        M ${c1Mid} ${yPair23} H ${c1End}
-        M ${c1Start} ${ySeed[3]} H ${c1Mid} V ${ySeed[4]} H ${c1Start}
-        M ${c1Mid} ${yPair45} H ${c1End}
-        M ${c1Start} ${ySeed[5]} H ${c1Mid} V ${ySeed[6]} H ${c1Start}
-        M ${c1Mid} ${yPair67} H ${c1End}
-        M ${c1Start} ${ySeed[7]} H ${c1Mid} V ${ySeed[8]} H ${c1Start}
-        M ${c1Mid} ${yPair89} H ${c1End}
-        M ${c2Start} ${yPair23} H ${c2JoinUpper} V ${yPair45} H ${c2Start}
-        M ${c2JoinUpper} ${yUpperGroup} H ${c2Spine}
-        M ${c2Spine} ${ySemiTop} H ${c2End}
-        M ${c2Start} ${yPair67} H ${c2JoinUpper} V ${yPair89} H ${c2Start}
-        M ${c2JoinUpper} ${ySemiBottom} H ${c2End}
-        M ${c3Start} ${ySemiTop} H ${c3Mid} V ${ySemiBottom} H ${c3Start}
-        M ${c3Mid} ${yChamp} H ${c3End}
-      " fill="none" stroke="${lineColor}" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
-    </svg>
-  `;
+  const seedRight = 210;
+  const c1MidX = 237;
+  const c2Left = 265, c2Right = 455;
+  const c3MidX = 485;
+  const c4Left = 515, c4Right = 705;
+  const c5MidX = 740;
+  const c6Left = 775, c6Right = 965;
+  const c7MidX = 1000;
+  const c8Left = 1035;
+
+  const pathData = [
+    `M ${seedRight} ${ySeed[1]} H ${c1MidX} V ${ySeed[2]} H ${seedRight}`,
+    `M ${c1MidX} ${yPair1} H ${c2Left}`,
+
+    `M ${seedRight} ${ySeed[3]} H ${c1MidX} V ${ySeed[4]} H ${seedRight}`,
+    `M ${c1MidX} ${yPair2} H ${c2Left}`,
+
+    `M ${seedRight} ${ySeed[5]} H ${c1MidX} V ${ySeed[6]} H ${seedRight}`,
+    `M ${c1MidX} ${yPair3} H ${c2Left}`,
+
+    `M ${seedRight} ${ySeed[7]} H ${c1MidX} V ${ySeed[8]} H ${seedRight}`,
+    `M ${c1MidX} ${yPair4} H ${c2Left}`,
+
+    `M ${seedRight} ${ySeed[0]} H ${c3MidX} V ${yPair1} H ${c2Right}`,
+    `M ${c3MidX} ${yMatch5} H ${c4Left}`,
+
+    `M ${c4Right} ${yMatch5} H ${c5MidX} V ${yPair2} H ${c2Right}`,
+    `M ${c5MidX} ${yMatch7} H ${c6Left}`,
+
+    `M ${c2Right} ${yPair3} H ${c5MidX} V ${yPair4} H ${c2Right}`,
+    `M ${c5MidX} ${yMatch6} H ${c6Left}`,
+
+    `M ${c6Right} ${yMatch7} H ${c7MidX} V ${yMatch6} H ${c6Right}`,
+    `M ${c7MidX} ${yMatch8} H ${c8Left}`
+  ].join(" ");
+
+  const overlaySVG = `<svg class="bracket-lines-overlay" width="${stageW}" height="${totalH}" viewBox="0 0 ${stageW} ${totalH}" shape-rendering="crispEdges"><path d="${pathData}" fill="none" stroke="${lineColor}" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/></svg>`;
 
   const placeBox = (centerY, contentHTML) =>
     `<div style="position:absolute;top:${centerY}px;left:0;right:0;transform:translateY(-50%);">${contentHTML}</div>`;
@@ -1639,26 +1959,30 @@ function buildSingleBracketHTML(prog, selectedTeam) {
         ${isAdmin ? `<span style="color:#047857;font-weight:700;">• คลิกที่กล่องสายเพื่อแก้สกอร์</span>` : ""}
       </div>
       <div class="bracket-wrapper" style="position:relative;">
-        <div class="bracket-stage" style="height:${totalH}px;">
+        <div class="bracket-stage" style="width:${stageW}px;min-width:${stageW}px;height:${totalH}px;grid-template-columns:210px 55px 190px 60px 190px 70px 190px 70px 195px;">
           ${overlaySVG}
           <div class="bracket-col" style="height:${totalH}px;">
             ${s.map((item, idx) => placeBox(ySeed[idx], renderSeedCard(item, selectedTeam))).join("")}
           </div>
           <div class="bracket-conn-col" style="height:${totalH}px;"></div>
           <div class="bracket-col" style="height:${totalH}px;">
-            ${placeBox(yPair23, renderAdvBoxHTML(prog.id, 1, progRes.m1, "", "ผู้ชนะคู่ที่ 1"))}
-            ${placeBox(yPair45, renderAdvBoxHTML(prog.id, 2, progRes.m2, "", "ผู้ชนะคู่ที่ 2"))}
-            ${placeBox(yPair67, renderAdvBoxHTML(prog.id, 3, progRes.m3, "", "ผู้ชนะคู่ที่ 3"))}
-            ${placeBox(yPair89, renderAdvBoxHTML(prog.id, 4, progRes.m4, "", "ผู้ชนะคู่ที่ 4"))}
+            ${placeBox(yPair1, renderAdvBoxHTML(prog.id, 1, progRes.m1, "", "ผู้ชนะคู่ที่ 1"))}
+            ${placeBox(yPair2, renderAdvBoxHTML(prog.id, 2, progRes.m2, "", "ผู้ชนะคู่ที่ 2"))}
+            ${placeBox(yPair3, renderAdvBoxHTML(prog.id, 3, progRes.m3, "", "ผู้ชนะคู่ที่ 3"))}
+            ${placeBox(yPair4, renderAdvBoxHTML(prog.id, 4, progRes.m4, "", "ผู้ชนะคู่ที่ 4"))}
           </div>
           <div class="bracket-conn-col" style="height:${totalH}px;"></div>
           <div class="bracket-col" style="height:${totalH}px;">
-            ${placeBox(ySemiTop, renderAdvBoxHTML(prog.id, 5, progRes.m5, "", "ผู้ชนะสายบน"))}
-            ${placeBox(ySemiBottom, renderAdvBoxHTML(prog.id, 6, progRes.m6, "", "ผู้ชนะสายล่าง"))}
+            ${placeBox(yMatch5, renderAdvBoxHTML(prog.id, 5, progRes.m5, "", "ผู้ชนะคู่ที่ 5"))}
           </div>
           <div class="bracket-conn-col" style="height:${totalH}px;"></div>
           <div class="bracket-col" style="height:${totalH}px;">
-            ${placeBox(yChamp, renderAdvBoxHTML(prog.id, 8, progRes.m8, "champion", "แชมป์"))}
+            ${placeBox(yMatch7, renderAdvBoxHTML(prog.id, 7, progRes.m7, "", "ผู้ชนะคู่ที่ 7"))}
+            ${placeBox(yMatch6, renderAdvBoxHTML(prog.id, 6, progRes.m6, "", "ผู้ชนะคู่ที่ 6"))}
+          </div>
+          <div class="bracket-conn-col" style="height:${totalH}px;"></div>
+          <div class="bracket-col" style="height:${totalH}px;">
+            ${placeBox(yMatch8, renderAdvBoxHTML(prog.id, 8, progRes.m8, "champion", `แชมป์ ${prog.title}`))}
           </div>
         </div>
         ${buildBracketPopoverHTML(prog, progRes)}
@@ -1698,26 +2022,24 @@ function buildBracketGridTableHTML(prog, selectedTeam, progRes) {
           <tr>
             <td>${r.round} (คู่ที่ ${r.pair})</td>
             <td>${renderTeamCellContent(r.a, r.isRefA, selectedTeam)}</td>
-            <td class="vs-cell" style="text-align:center;">พบ</td>
-            <td>${renderTeamCellContent(r.b, r.isRefB, selectedTeam)}</td>
             <td style="text-align:center;"><span class="score-pill">${scoreText}</span></td>
+            <td>${renderTeamCellContent(r.b, r.isRefB, selectedTeam)}</td>
             <td>${timeVenueCellHTML}</td>
             <td style="text-align:center;">${statusBadge(statusText)}</td>
           </tr>
         `;
       }).join("")
-    : `<tr><td colspan="7" class="muted">ไม่พบคู่แข่งขันของมหาวิทยาลัยที่เลือกในรายการนี้</td></tr>`;
+    : `<tr><td colspan="6" class="muted">ไม่พบคู่แข่งขันของมหาวิทยาลัยที่เลือกในรายการนี้</td></tr>`;
 
   return `
     <div style="margin-top:16px;overflow-x:auto;">
-      <table class="grid-table" style="min-width:820px;">
+      <table class="grid-table" style="min-width:780px;">
         <thead>
           <tr>
             <th>รอบ</th>
             <th>ทีม A</th>
-            <th style="text-align:center;">พบ</th>
+            <th style="text-align:center;">สกอร์ </th>
             <th>ทีม B</th>
-            <th style="text-align:center;">สกอร์ (A - B)</th>
             <th>เวลา / สนาม</th>
             <th style="text-align:center;">สถานะ</th>
           </tr>
