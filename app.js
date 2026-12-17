@@ -22,13 +22,21 @@ function syncToGoogleSheet(payload) {
   // ส่งทีละรายการตามลำดับ และอ่านคำตอบกลับ เพื่อให้รู้ว่าบันทึกสำเร็จจริง
   saveQueue = saveQueue.then(async () => {
     try {
-      const res = await fetch(APPS_SCRIPT_URL, {
+      // ส่งแบบ no-cors แล้วอ่านข้อมูลใน Sheet กลับมาตรวจว่าเข้าจริง
+      await fetch(APPS_SCRIPT_URL, {
         method: "POST",
+        mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body
       });
-      const data = await res.json();
-      if (data.status !== "ok") throw new Error(data.message || "บันทึกไม่สำเร็จ");
+      const data = await fetchFromGoogleSheet();
+      if (!data) throw new Error("ส่งแล้ว แต่อ่านข้อมูลกลับมาตรวจสอบไม่ได้");
+      const saved = data[payload.sheet] || [];
+      const fields = payload.sheet === "medals"
+        ? ["Team", "Gold", "Silver", "Bronze"]
+        : ["Match_ID", "Score_A", "Score_B", "Status", "Date_Time", "Venue"];
+      const sign = rows => JSON.stringify(rows.map(r => fields.map(f => String(r[f] ?? "").trim())));
+      if (sign(saved) !== sign(payload.rows)) throw new Error("ข้อมูลใน Sheet ยังไม่ตรงกับที่ส่ง");
       setStatus("บันทึกลง Google Sheets แล้ว " + new Date().toLocaleTimeString("th-TH"));
     } catch (error) {
       console.error(error);
@@ -315,12 +323,12 @@ function applyRemoteData(data) {
   if (data.athletics && data.athletics.length) athleticsData = data.athletics;
 }
 
-async function loadAllData() {
+async function loadAllData(auto) {
   // โหมดแอดมินไม่ดึงข้อมูลทับ เพื่อไม่ให้ค่าที่กำลังกรอกหาย
-  if (isAdmin || pendingSaves > 0) return;
+  if ((auto && isAdmin) || pendingSaves > 0) return;
   const versionAtStart = saveVersion;
   const data = await fetchFromGoogleSheet();
-  if (isAdmin || versionAtStart !== saveVersion) return;
+  if ((auto && isAdmin) || versionAtStart !== saveVersion) return;
   if (data) {
     applyRemoteData(data);
     setStatus("อัปเดตล่าสุด: " + new Date().toLocaleTimeString("th-TH"));
@@ -2390,7 +2398,7 @@ syncSportDropdowns();
 populateFilters();
 renderAll();
 loadAllData();
-setInterval(loadAllData, 15000);
+setInterval(() => loadAllData(true), 15000);
 
 (function initMascotExtraDepth() {
   function ensureDepthLayers() {
