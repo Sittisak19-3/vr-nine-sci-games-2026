@@ -8,7 +8,10 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzh2RhdbFe1TACY
 // ==========================================
 let pendingSaves = 0;
 let saveVersion = 0;
-let saveQueue = Promise.resolve();
+const saveQueues = {};
+window.addEventListener("beforeunload", e => {
+  if (pendingSaves > 0) { e.preventDefault(); e.returnValue = ""; }
+});
 
 function setStatus(text) {
   const el = document.getElementById("lastUpdate");
@@ -20,7 +23,8 @@ function syncToGoogleSheet(payload) {
   pendingSaves++;
   saveVersion++;
   // ส่งทีละรายการตามลำดับ และอ่านคำตอบกลับ เพื่อให้รู้ว่าบันทึกสำเร็จจริง
-  saveQueue = saveQueue.then(async () => {
+  setStatus("กำลังบันทึก... กรุณารอสักครู่");
+  const queue = (saveQueues[payload.sheet] || Promise.resolve()).then(async () => {
     try {
       // ส่งแบบ no-cors แล้วอ่านข้อมูลใน Sheet กลับมาตรวจว่าเข้าจริง
       await fetch(APPS_SCRIPT_URL, {
@@ -39,7 +43,7 @@ function syncToGoogleSheet(payload) {
         : ["Match_ID", "Score_A", "Score_B", "Status", "Date_Time", "Venue"];
       const sign = rows => JSON.stringify(rows.map(r => fields.map(f => String(r[f] ?? "").trim())));
       if (sign(saved) !== sign(payload.rows)) throw new Error("ข้อมูลใน Sheet ยังไม่ตรงกับที่ส่ง");
-      setStatus("บันทึกลง Google Sheets แล้ว " + new Date().toLocaleTimeString("th-TH"));
+      if (pendingSaves === 1) setStatus("บันทึกลง Google Sheets แล้ว " + new Date().toLocaleTimeString("th-TH"));
     } catch (error) {
       console.error(error);
       setStatus("ส่งข้อมูลไม่สำเร็จ: " + error.message);
@@ -48,7 +52,8 @@ function syncToGoogleSheet(payload) {
       pendingSaves--;
     }
   });
-  return saveQueue;
+  saveQueues[payload.sheet] = queue;
+  return queue;
 }
 
 // ==========================================
