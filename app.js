@@ -32,7 +32,9 @@ function syncToGoogleSheet(payload) {
       const data = await fetchFromGoogleSheet();
       if (!data) throw new Error("ส่งแล้ว แต่อ่านข้อมูลกลับมาตรวจสอบไม่ได้");
       const saved = data[payload.sheet] || [];
-      const fields = payload.sheet === "medals"
+      const fields = payload.sheet === "cultural"
+        ? ["id", "title", "team"]
+        : payload.sheet === "medals"
         ? ["Team", "Gold", "Silver", "Bronze"]
         : ["Match_ID", "Score_A", "Score_B", "Status", "Date_Time", "Venue"];
       const sign = rows => JSON.stringify(rows.map(r => fields.map(f => String(r[f] ?? "").trim())));
@@ -320,6 +322,11 @@ function applyRemoteData(data) {
     return { Team: d.Team, Gold: g, Silver: s, Bronze: b, Total: g + s + b };
   });
   if (medals.length) medalsData = medals;
+  const awards = (data.cultural || []).filter(a => a.id);
+  if (awards.length) {
+    culturalAwards = awards.map(a => ({ id: a.id, title: a.title, team: a.team }));
+    saveCulturalAwards();
+  }
   if (data.athletics && data.athletics.length) athleticsData = data.athletics;
 }
 
@@ -947,6 +954,7 @@ function addCustomCulturalAward() {
   }
   culturalAwards.push({ id: "aw-" + Date.now(), title, team });
   saveCulturalAwards();
+  syncToGoogleSheet({ sheet: "cultural", rows: culturalAwards });
   if (input) input.value = "";
   if (sel) sel.value = "";
   renderCultural();
@@ -957,12 +965,14 @@ function updateCulturalAwardTeam(awardId, teamName) {
   if (!item) return;
   item.team = teamName;
   saveCulturalAwards();
+  syncToGoogleSheet({ sheet: "cultural", rows: culturalAwards });
   renderCultural();
 }
 
 function deleteCulturalAward(awardId) {
   culturalAwards = culturalAwards.filter(a => a.id !== awardId);
   saveCulturalAwards();
+  syncToGoogleSheet({ sheet: "cultural", rows: culturalAwards });
   renderCultural();
 }
 
