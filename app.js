@@ -1547,6 +1547,7 @@ function saveScheduleSlotOverride(progId, pairNo) {
   };
   saveCustomScheduleOverrides();
   syncToGoogleSheet({ sheet: "matches", rows: buildBracketSheetRows(), mode: "replace" });
+  syncToGoogleSheet({ sheet: "medals", rows: getComputedMedalsData(), mode: "replace" });
   const lu = document.getElementById("lastUpdate");
   if (lu) {
     lu.textContent = `บันทึกเวลา/สนาม คู่ที่ ${pairNo} แล้ว (${new Date().toLocaleTimeString("th-TH")})`;
@@ -1557,6 +1558,7 @@ function saveScheduleSlotOverride(progId, pairNo) {
 function saveBracketResults() {
   localStorage.setItem("vr9_bracket_results_v2", JSON.stringify(bracketResults));
   syncToGoogleSheet({ sheet: "matches", rows: buildBracketSheetRows(), mode: "replace" });
+  syncToGoogleSheet({ sheet: "medals", rows: getComputedMedalsData(), mode: "replace" });
 }
 
 function getMatchResultKey(progId, matchNo) {
