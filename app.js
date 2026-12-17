@@ -2486,3 +2486,19 @@ setInterval(() => loadAllData(true), 15000);
     if (typeof updateMascotBySport === "function") updateMascotBySport();
   }, 180);
 })();
+
+// ส่งเหรียญอัตโนมัติ: ในโหมดแอดมิน ถ้าเหรียญเปลี่ยนจะส่งขึ้น Sheet เอง
+let lastSentMedals = "";
+setInterval(() => {
+  if (!isAdmin || pendingSaves > 0) return;
+  const rows = getComputedMedalsData();
+  if (!rows.some(r => r.Total > 0)) return;
+  const snapshot = JSON.stringify(rows);
+  if (snapshot === lastSentMedals) return;
+  lastSentMedals = snapshot;
+  syncToGoogleSheet({ sheet: "medals", rows, mode: "replace" });
+}, 3000);
+
+// ป้ายเวอร์ชัน ใช้ตรวจว่าเว็บโหลดไฟล์ใหม่แล้ว
+document.body.insertAdjacentHTML("beforeend",
+  '<div style="position:fixed;right:6px;bottom:4px;font-size:11px;opacity:.6;">v6</div>');
