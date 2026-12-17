@@ -1,7 +1,7 @@
 // ==========================================
 // 1. ตั้งค่าลิงก์ Google Apps Script Web App
 // ==========================================
-const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw2FUwJcqawDZ9kY2GD_yGEIC9iYVMHLIee5ZuVBO1UgzBn-_HjjcaIIOojoGJtI8GM/exec";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzh2RhdbFe1TACYQyKR9R2B9TLxg9TScFYdS1zVU1GUapzy3KQHfJ1NQ1V8kUCRXz7z/exec";
 
 // ==========================================
 // 2. ส่งข้อมูลไปบันทึกใน Google Sheets
