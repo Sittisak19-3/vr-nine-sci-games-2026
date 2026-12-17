@@ -4,23 +4,74 @@
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw2FUwJcqawDZ9kY2GD_yGEIC9iYVMHLIee5ZuVBO1UgzBn-_HjjcaIIOojoGJtI8GM/exec";
 
 // ==========================================
-// 2. ฟังก์ชันส่งข้อมูลไปบันทึกใน Google Sheets
+// 2. ส่งข้อมูลไปบันทึกใน Google Sheets
 // ==========================================
-async function syncToGoogleSheet(payload) {
-  if (!APPS_SCRIPT_URL) return;
+let pendingSaves = 0;
+let saveVersion = 0;
+let saveQueue = Promise.resolve();
+
+function setStatus(text) {
+  const el = document.getElementById("lastUpdate");
+  if (el) el.textContent = text;
+}
+
+function syncToGoogleSheet(payload) {
+  const body = JSON.stringify(payload);
+  pendingSaves++;
+  saveVersion++;
+  // ส่งทีละรายการตามลำดับ และอ่านคำตอบกลับ เพื่อให้รู้ว่าบันทึกสำเร็จจริง
+  saveQueue = saveQueue.then(async () => {
+    try {
+      const res = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body
+      });
+      const data = await res.json();
+      if (data.status !== "ok") throw new Error(data.message || "บันทึกไม่สำเร็จ");
+      setStatus("บันทึกลง Google Sheets แล้ว " + new Date().toLocaleTimeString("th-TH"));
+    } catch (error) {
+      console.error(error);
+      setStatus("ส่งข้อมูลไม่สำเร็จ: " + error.message);
+      alert("ส่งข้อมูลไป Google Sheets ไม่สำเร็จ: " + error.message);
+    } finally {
+      pendingSaves--;
+    }
+  });
+  return saveQueue;
+}
+
+// ==========================================
+// 3. ดึงข้อมูลสดจาก Google Sheets ผ่าน doGet
+// ==========================================
+async function fetchFromGoogleSheet(sheetName = "") {
+  if (!APPS_SCRIPT_URL) return null;
 
   try {
-    await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8"
-      },
-      body: JSON.stringify(payload)
+    const url = new URL(APPS_SCRIPT_URL);
+    url.searchParams.set("t", Date.now().toString());
+    if (sheetName) {
+      url.searchParams.set("sheet", sheetName);
+    }
+
+    const res = await fetch(url.toString(), {
+      method: "GET",
+      cache: "no-store"
     });
-    console.log("ส่งข้อมูลไป Google Sheets เรียบร้อยแล้ว");
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    if (data && data.status === "ok") {
+      return data;
+    }
+
+    throw new Error(data && data.message ? data.message : "รูปแบบข้อมูลไม่ถูกต้อง");
   } catch (error) {
-    console.error("เกิดข้อผิดพลาดในการส่งข้อมูลไป Google Sheets:", error);
+    console.error("เกิดข้อผิดพลาดในการดึงข้อมูลจาก Google Sheets:", error);
+    return null;
   }
 }
 
@@ -232,81 +283,50 @@ function buildBracketSheetRows() {
   return rows;
 }
 
-async function loadAllData() {
-  try {
-    const [mRes, aRes, mdRes] = await Promise.all([
-      fetch(SHEET_URLS.matches),
-      fetch(SHEET_URLS.athletics),
-      fetch(SHEET_URLS.medals)
-    ]);
-
-    const parsedMatches = parseCSV(await mRes.text());
-    if (parsedMatches.length > 0 && parsedMatches[0].Team_A) {
-      matchesData = parsedMatches;
-      if (parsedMatches[0].Program_ID && parsedMatches[0].Match_No) {
-        const fromSheet = {};
-        parsedMatches.forEach(row => {
-          const key = getMatchResultKey(row.Program_ID, Number(row.Match_No));
-          const hasVal = (row.Score_A !== "" && row.Score_A !== undefined) ||
-            (row.Score_B !== "" && row.Score_B !== undefined) ||
-            (row.Status && row.Status !== "รอแข่ง");
-          if (hasVal) {
-            fromSheet[key] = {
-              scoreA: row.Score_A ?? "",
-              scoreB: row.Score_B ?? "",
-              status: row.Status || "รอแข่ง",
-              winner: row.Winner === row.Team_A ? "A" : (row.Winner === row.Team_B ? "B" : ""),
-              winnerChoice: "AUTO"
-            };
-          }
-        });
-
-        if (Object.keys(fromSheet).length > 0) {
-          const merged = { ...fromSheet, ...bracketResults };
-          Object.entries(fromSheet).forEach(([k, val]) => {
-            const existing = bracketResults[k];
-            const existingHasResult = Boolean(
-              existing && (
-                existing.status === "จบการแข่งขัน" ||
-                existing.winner === "A" ||
-                existing.winner === "B" ||
-                (existing.scoreA !== "" && existing.scoreA !== undefined) ||
-                (existing.scoreB !== "" && existing.scoreB !== undefined)
-              )
-            );
-            if (!existingHasResult) {
-              merged[k] = val;
-            }
-          });
-          bracketResults = merged;
-          localStorage.setItem("vr9_bracket_results_v2", JSON.stringify(bracketResults));
-        }
-      }
+function applyRemoteData(data) {
+  const rows = (data.matches || []).filter(r => r.Program_ID && r.Match_No);
+  const results = {};
+  rows.forEach(r => {
+    const no = Number(r.Match_No);
+    const status = r.Status || "รอแข่ง";
+    if (r.Score_A !== "" || r.Score_B !== "" || status !== "รอแข่ง") {
+      results[getMatchResultKey(r.Program_ID, no)] = {
+        scoreA: String(r.Score_A), scoreB: String(r.Score_B), status,
+        winner: r.Winner && r.Winner === r.Team_A ? "A" : (r.Winner && r.Winner === r.Team_B ? "B" : ""),
+        winnerChoice: "AUTO"
+      };
     }
-
-    const parsedAthletics = parseCSV(await aRes.text());
-    if (parsedAthletics.length > 0 && (parsedAthletics[0].Category || parsedAthletics[0].Rank_1_Gold)) {
-      athleticsData = parsedAthletics;
+    if (r.Date_Time || r.Venue) {
+      customScheduleOverrides[getScheduleOverrideKey(r.Program_ID, no)] = { time: r.Date_Time, venue: r.Venue };
     }
-
-    const parsedMedals = parseCSV(await mdRes.text());
-    if (parsedMedals.length > 0 && parsedMedals[0].Team) {
-      medalsData = parsedMedals.map(d => ({
-        Team: d.Team,
-        Gold: Number(d.Gold) || 0,
-        Silver: Number(d.Silver) || 0,
-        Bronze: Number(d.Bronze) || 0,
-        Total: Number(d.Total) || ((Number(d.Gold) || 0) + (Number(d.Silver) || 0) + (Number(d.Bronze) || 0))
-      }));
-    }
-
-    document.getElementById("lastUpdate").textContent =
-      "อัปเดตล่าสุด: " + new Date().toLocaleTimeString("th-TH");
-  } catch (err) {
-    document.getElementById("lastUpdate").textContent =
-      "อัปเดตล่าสุด: " + new Date().toLocaleTimeString("th-TH");
+  });
+  // ข้อมูลใน Sheet เป็นข้อมูลหลัก (ถ้า Sheet ยังว่าง จะไม่ลบข้อมูลในเครื่อง)
+  if (Object.keys(results).length > 0) {
+    bracketResults = results;
+    localStorage.setItem("vr9_bracket_results_v2", JSON.stringify(bracketResults));
   }
+  saveCustomScheduleOverrides();
 
+  const medals = (data.medals || []).filter(d => d.Team).map(d => {
+    const g = Number(d.Gold) || 0, s = Number(d.Silver) || 0, b = Number(d.Bronze) || 0;
+    return { Team: d.Team, Gold: g, Silver: s, Bronze: b, Total: g + s + b };
+  });
+  if (medals.length) medalsData = medals;
+  if (data.athletics && data.athletics.length) athleticsData = data.athletics;
+}
+
+async function loadAllData() {
+  // โหมดแอดมินไม่ดึงข้อมูลทับ เพื่อไม่ให้ค่าที่กำลังกรอกหาย
+  if (isAdmin || pendingSaves > 0) return;
+  const versionAtStart = saveVersion;
+  const data = await fetchFromGoogleSheet();
+  if (isAdmin || versionAtStart !== saveVersion) return;
+  if (data) {
+    applyRemoteData(data);
+    setStatus("อัปเดตล่าสุด: " + new Date().toLocaleTimeString("th-TH"));
+  } else {
+    setStatus("ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ");
+  }
   populateFilters();
   renderAll();
 }
@@ -2370,7 +2390,7 @@ syncSportDropdowns();
 populateFilters();
 renderAll();
 loadAllData();
-setInterval(loadAllData, 60000);
+setInterval(loadAllData, 15000);
 
 (function initMascotExtraDepth() {
   function ensureDepthLayers() {
