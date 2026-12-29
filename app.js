@@ -38,6 +38,8 @@ function syncToGoogleSheet(payload) {
       const saved = data[payload.sheet] || [];
       const fields = payload.sheet === "cultural"
         ? ["id", "title", "team"]
+        : payload.sheet === "athletics"
+        ? ["Event_ID", "Rank_1_Gold", "Status"]
         : payload.sheet === "medals"
         ? ["Team", "Gold", "Silver", "Bronze"]
         : ["Match_ID", "Score_A", "Score_B", "Status", "Date_Time", "Venue"];
@@ -156,6 +158,9 @@ const CULTURAL_PERFORMANCES = [
 
 let matchesData = JSON.parse(localStorage.getItem("vr9_matches")) || [...FALLBACK_MATCHES];
 let athleticsData = [];
+let athleticsManualRows = [];
+let athleticsEvents = [];
+try { athleticsEvents = JSON.parse(localStorage.getItem("vr9_athletics_events_v1")) || []; } catch (e) { athleticsEvents = []; }
 let medalsData = JSON.parse(localStorage.getItem("vr9_medals")) || [...DEFAULT_MEDALS];
 
 function saveLocal() {
@@ -332,7 +337,21 @@ function applyRemoteData(data) {
     culturalAwards = awards.map(a => ({ id: a.id, title: a.title, team: a.team }));
     saveCulturalAwards();
   }
-  if (data.athletics && data.athletics.length) athleticsData = data.athletics;
+  if (data.athletics && data.athletics.length) {
+    const events = [];
+    athleticsManualRows = [];
+    data.athletics.forEach(r => {
+      if (r.Detail) {
+        try { events.push(JSON.parse(r.Detail)); return; } catch (e) { /* ใช้เป็นแถวธรรมดา */ }
+      }
+      if (r.Category) athleticsManualRows.push(r);
+    });
+    if (events.length) {
+      athleticsEvents = events;
+      localStorage.setItem("vr9_athletics_events_v1", JSON.stringify(athleticsEvents));
+    }
+  }
+  rebuildAthleticsData();
 }
 
 async function loadAllData(auto) {
@@ -911,28 +930,15 @@ function renderAthletics() {
   const team = document.getElementById("teamFilter").value;
   const section = document.getElementById("athleticsSection");
 
+  const evSection = ensureAthleticsEventsSection();
   if (activePage === "home" || activePage === "brackets" || activePage === "cultural" || (sport !== "ALL" && sport !== "กรีฑา")) {
     section.style.display = "none";
+    evSection.style.display = "none";
     return;
   }
-  section.style.display = "block";
-
-  const filtered = athleticsData.filter(a =>
-    (cat === "ALL" || a.Category === cat) &&
-    (team === "ALL" || [a.Rank_1_Gold, a.Rank_2_Silver, a.Rank_3_Bronze].some(x => (x || "").includes(team)))
-  );
-
-  document.getElementById("athleticsBody").innerHTML = filtered.map(a => `
-    <tr>
-      <td><strong>${a.Category}</strong></td>
-      <td>${a.Round || "-"}</td>
-      <td>${a.Date_Time || "-"}</td>
-      <td>${a.Rank_1_Gold || "-"}</td>
-      <td>${a.Rank_2_Silver || "-"}</td>
-      <td>${a.Rank_3_Bronze || "-"}</td>
-      <td>${statusBadge(a.Status)}</td>
-    </tr>
-  `).join("") || `<tr><td colspan="7" class="muted">ยังไม่มีข้อมูลผลการแข่งขันกรีฑา</td></tr>`;
+  section.style.display = "none"; // ไม่แสดงตารางผลสรุปกรีฑาแล้ว
+  evSection.style.display = "block";
+  renderAthleticsEvents();
 }
 
 const DEFAULT_CULTURAL_AWARDS = [
@@ -2501,4 +2507,263 @@ setInterval(() => {
 
 // ป้ายเวอร์ชัน ใช้ตรวจว่าเว็บโหลดไฟล์ใหม่แล้ว
 document.body.insertAdjacentHTML("beforeend",
-  '<div style="position:fixed;right:6px;bottom:4px;font-size:11px;opacity:.6;">v6</div>');
+  '<div style="position:fixed;right:6px;bottom:4px;font-size:11px;opacity:.6;">v12</div>');
+
+
+// ==========================================
+// กรีฑา: รอบแรก 2 สาย (5 ทีม / 4 ทีม) → ที่ 1-3 เข้ารอบชิง (6 ทีม) → ผู้ชนะ
+// ==========================================
+const ATH_FIELDS = ["Event_ID", "Category", "Round", "Date_Time", "Rank_1_Gold", "Rank_2_Silver", "Rank_3_Bronze", "Status", "Detail"];
+const ATH_HEAT_SIZES = [5, 4];
+const ATH_HEAT_NAMES = ["รอบแรก สาย A", "รอบแรก สาย B"];
+
+function athEsc(t) {
+  return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function athShort(name) {
+  return String(name || "").replace("มหาวิทยาลัยราชภัฏ", "ม.ราชภัฏ").replace("มหาวิทยาลัย", "ม.").replace(/\s*ในพระบรมราชูปถัมภ์/g, "");
+}
+function athNewEvent(name) {
+  return {
+    id: "ath-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+    name,
+    heats: ATH_HEAT_SIZES.map(n => ({ teams: Array(n).fill(""), adv: ["", "", ""] })),
+    final: Array(6).fill(""),
+    winner: ""
+  };
+}
+function athEnsure(ev) {
+  if (!Array.isArray(ev.final)) ev.final = [];
+  while (ev.final.length < 6) ev.final.push("");
+  ev.final.length = 6;
+}
+function athFinalists(ev) {
+  return ev.heats.flatMap(h => h.adv.filter(Boolean));
+}
+function athCleanEvent(ev) {
+  ev.heats.forEach(h => {
+    h.adv = h.adv.map(t => (t && h.teams.includes(t) ? t : ""));
+    // ห้ามเลือกทีมเดียวกันซ้ำในลำดับที่ผ่านเข้ารอบ
+    h.adv = h.adv.map((t, i) => (t && h.adv.indexOf(t) !== i ? "" : t));
+  });
+  athEnsure(ev);
+  const fin = athFinalists(ev);
+  ev.final = ev.final.map((t, i) => (t && fin.includes(t) && ev.final.indexOf(t) === i ? t : ""));
+  if (ev.winner && !fin.includes(ev.winner)) ev.winner = "";
+}
+function athEventToRow(ev) {
+  return {
+    Event_ID: ev.id,
+    Category: ev.name,
+    Round: "รอบชิงชนะเลิศ",
+    Date_Time: "",
+    Rank_1_Gold: ev.winner || "",
+    Rank_2_Silver: "",
+    Rank_3_Bronze: "",
+    Status: ev.winner ? "จบการแข่งขัน" : "รอแข่ง",
+    Detail: JSON.stringify(ev)
+  };
+}
+function athNormalizeRow(r) {
+  const o = {};
+  ATH_FIELDS.forEach(f => { o[f] = String(r[f] ?? ""); });
+  return o;
+}
+function rebuildAthleticsData() {
+  athleticsData = athleticsManualRows.concat(athleticsEvents.map(athEventToRow));
+}
+function saveAthleticsEvents() {
+  athleticsEvents.forEach(athCleanEvent);
+  localStorage.setItem("vr9_athletics_events_v1", JSON.stringify(athleticsEvents));
+  rebuildAthleticsData();
+  updateCategoryDropdown();
+  syncToGoogleSheet({ sheet: "athletics", rows: athleticsData.map(athNormalizeRow) });
+  renderAll();
+}
+rebuildAthleticsData();
+
+function ensureAthleticsEventsSection() {
+  let el = document.getElementById("athleticsEventsSection");
+  if (!el) {
+    el = document.createElement("section");
+    el.id = "athleticsEventsSection";
+    el.className = "card";
+    el.style.display = "none";
+    const ref = document.getElementById("athleticsSection");
+    ref.parentNode.insertBefore(el, ref);
+    const st = document.createElement("style");
+    st.textContent = `
+      .ath-event{border:1px solid var(--border-color);border-radius:14px;padding:16px;margin-top:16px;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+      .ath-event-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;padding-bottom:10px;border-bottom:2px solid var(--green-soft)}
+      .ath-event-head strong{font-size:1.05rem;color:var(--green-dark)}
+      .ath-scroll{overflow-x:auto;padding-bottom:8px}
+      .ath-flow{display:flex;gap:36px;align-items:center;min-width:max-content;padding:4px 2px}
+      .ath-stage{display:flex;align-items:center}
+      .ath-colL{display:flex;flex-direction:column;gap:10px;width:236px}
+      .ath-colR{display:flex;flex-direction:column;justify-content:space-around;width:220px}
+      .ath-title{margin:0 0 10px;font-weight:700;font-size:.9rem;color:var(--green-dark);display:flex;align-items:center;gap:8px}
+      .ath-title::before{content:"";width:5px;height:18px;border-radius:3px;background:var(--green-main)}
+      .ath-f .ath-title::before{background:var(--yellow-main)}
+      .ath-card img{width:24px;height:24px;object-fit:contain;flex:none}
+      .ath-card select{flex:1;min-width:0;height:100%;border:0;background:transparent;font:inherit;font-size:.78rem;font-weight:600;color:var(--text-main);cursor:pointer;outline:none}
+      .ath-card .seed-team{flex:1;min-width:0}
+      .ath-empty{border-style:dashed;border-left-style:solid;background:#f8fafc;color:var(--text-muted);font-size:.78rem}
+      .ath-card.win{background:#fef9c3;border-color:#ca8a04;font-weight:700}
+      .ath-card.win .seed-num{background:#fde047}
+      .ath-tbl{table-layout:fixed;width:100%}
+      .ath-tbl th,.ath-tbl td{white-space:normal;padding:12px 8px;vertical-align:middle;text-align:center}
+      .ath-tbl thead th{background:var(--green-main);color:#fff}
+      .ath-tbl thead th:first-child{border-top-left-radius:10px}.ath-tbl thead th:last-child{border-top-right-radius:10px}
+      .ath-tbl tbody tr:nth-child(even){background:#f8fafc}.ath-tbl tbody tr:hover{background:var(--green-soft)}
+      .ath-chip,.ath-medal{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;margin:2px 3px 2px 0;line-height:1.3}
+      .ath-chip.ca{background:#dbeafe;color:#1e40af}.ath-chip.cb{background:#ede9fe;color:#5b21b6}
+      .ath-medal{margin:0}
+      .ath-medal.mg{background:#fde047;color:#713f12}.ath-medal.ms{background:#e2e8f0;color:#334155}.ath-medal.mb{background:#fed7aa;color:#9a3412}
+      .ath-q{margin:3px 0;font-size:12px;text-align:left}.ath-q b{display:inline-block;width:40px;color:var(--text-muted)}
+    `;
+    document.head.appendChild(st);
+  }
+  return el;
+}
+
+function athAccent(team) {
+  const i = Object.keys(TEAM_LOGOS).indexOf(team);
+  return i >= 0 ? SEED_ACCENTS[i % SEED_ACCENTS.length] : "#cbd5e1";
+}
+
+// การ์ดสไตล์เดียวกับผังเดิม: เลข/อันดับ + โลโก้ + ชื่อ + แถบสีด้านซ้าย
+function athCard(team, o = {}) {
+  const badge = o.badge !== undefined ? `<span class="seed-num">${o.badge}</span>` : "";
+  const cls = "seed-card ath-card" + (team ? "" : " ath-empty") + (o.win ? " win" : "");
+  const style = `--seed-accent:${team ? athAccent(team) : "#cbd5e1"};`;
+  if (o.select) {
+    const opts = `<option value="">${o.placeholder || "เลือกสถาบัน"}</option>` +
+      o.select.map(t => `<option value="${athEsc(t)}" ${t === team ? "selected" : ""}>${athEsc(athShort(t))}</option>`).join("");
+    return `<div class="${cls}" style="${style}">${badge}${team ? logoHTML(team) : ""}<select onchange="${o.onchange}">${opts}</select></div>`;
+  }
+  if (!team) return `<div class="${cls}" style="${style}">${badge}<span>${o.placeholder || "-"}</span></div>`;
+  return `<div class="${cls}" style="${style}">${badge}<div class="seed-team">${logoHTML(team)}<span>${athEsc(team.replace(/\s*ในพระบรมราชูปถัมภ์/g, ""))}</span></div></div>`;
+}
+
+// เส้นเชื่อมสีเขียวแบบผังเดิม: n การ์ดซ้าย → เส้นรวม → k การ์ดขวา
+function athConnector(n, k, T) {
+  const rowH = 46, gap = 10, W = 78;
+  const ys = Array.from({ length: n }, (_, i) => i * (rowH + gap) + rowH / 2);
+  const mid = T / 2;
+  const outs = Array.from({ length: k }, (_, i) => (T * (2 * i + 1)) / (2 * k));
+  let d = "";
+  ys.forEach(y => { d += `M0 ${y}H26 `; });
+  d += `M26 ${ys[0]}V${ys[n - 1]} M26 ${mid}H${k === 1 ? W : 48} `;
+  if (k > 1) {
+    d += `M48 ${outs[0]}V${outs[k - 1]} `;
+    outs.forEach(y => { d += `M48 ${y}H${W} `; });
+  }
+  return `<svg width="${W}" height="${T}" viewBox="0 0 ${W} ${T}" style="flex:none"><path d="${d}" fill="none" stroke="#2f7d55" stroke-width="2" stroke-linejoin="round"/></svg>`;
+}
+
+function athHeatHtml(ev, hi) {
+  const h = ev.heats[hi], n = ATH_HEAT_SIZES[hi];
+  const T = n * 46 + (n - 1) * 10;
+  const teams = Object.keys(TEAM_LOGOS);
+  const left = h.teams.map((t, i) => athCard(t, isAdmin
+    ? { badge: i + 1, select: teams, onchange: `athSetTeam('${ev.id}',${hi},${i},this.value)` }
+    : { badge: i + 1, placeholder: "ยังไม่จับสลาก" })).join("");
+  const chosen = h.teams.filter(Boolean);
+  const right = h.adv.map((t, i) => athCard(t, isAdmin
+    ? { badge: i + 1, select: chosen, placeholder: "ที่ " + (i + 1) + " ผ่านเข้ารอบ", onchange: `athSetAdv('${ev.id}',${hi},${i},this.value)` }
+    : { badge: i + 1, placeholder: "ที่ " + (i + 1) + " ผ่านเข้ารอบ" })).join("");
+  return `<div>
+    <p class="ath-title">${ATH_HEAT_NAMES[hi]} (${n} สถาบัน)</p>
+    <div class="ath-stage">
+      <div class="ath-colL" style="height:${T}px">${left}</div>
+      ${athConnector(n, 3, T)}
+      <div class="ath-colR" style="height:${T}px">${right}</div>
+    </div>
+  </div>`;
+}
+
+function athFinalHtml(ev) {
+  athEnsure(ev);
+  const T = 6 * 46 + 5 * 10;
+  const fin = athFinalists(ev);
+  const left = ev.final.map((t, i) => athCard(t, isAdmin
+    ? { badge: i + 1, select: fin, onchange: `athSetFinal('${ev.id}',${i},this.value)` }
+    : { badge: i + 1, placeholder: "ยังไม่จับสลาก" })).join("");
+  const winner = athCard(ev.winner, isAdmin
+    ? { badge: "🏆", win: !!ev.winner, select: fin, placeholder: "ผู้ชนะ (เหรียญทอง)", onchange: `athSetWinner('${ev.id}',this.value)` }
+    : { badge: "🏆", win: !!ev.winner, placeholder: "ผู้ชนะ" });
+  return `<div class="ath-f">
+    <p class="ath-title">รอบชิงชนะเลิศ (6 สถาบัน · ลู่ 1-6)</p>
+    <div class="ath-stage">
+      <div class="ath-colL" style="height:${T}px">${left}</div>
+      ${athConnector(6, 1, T)}
+      <div class="ath-colR" style="height:${T}px;justify-content:center">${winner}</div>
+    </div>
+  </div>`;
+}
+
+function renderAthleticsEvents() {
+  const el = ensureAthleticsEventsSection();
+  const cat = document.getElementById("categoryFilter").value;
+  const list = athleticsEvents.filter(ev => cat === "ALL" || ev.name === cat);
+  const adder = isAdmin ? `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <input id="athNewName" type="text" placeholder="ชื่อรายการ เช่น วิ่ง 100 เมตร ชาย" style="flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;font:inherit">
+      <button class="btn btn-primary" onclick="athAddEvent()">+ เพิ่มรายการกรีฑา</button>
+    </div>` : "";
+  el.innerHTML = `
+    <div class="section-head"><div>
+      <h3>ผังการแข่งขันกรีฑา</h3>
+      <p class="muted">รอบแรก 2 สาย อันดับ 1-3 ของแต่ละสายเข้ารอบชิง ผู้ชนะรอบชิงได้เหรียญทอง</p>
+    </div></div>${adder}
+    ${list.map(ev => `
+      <div class="ath-event">
+        <div class="ath-event-head">
+          <strong>${athEsc(ev.name)}</strong>
+          ${isAdmin ? `<button class="btn btn-light" onclick="athDeleteEvent('${ev.id}')">ลบรายการ</button>` : ""}
+        </div>
+        <div class="ath-scroll"><div class="ath-flow">
+          <div style="display:flex;flex-direction:column;gap:26px">${athHeatHtml(ev, 0)}${athHeatHtml(ev, 1)}</div>
+          ${athFinalHtml(ev)}
+        </div></div>
+      </div>`).join("") || `<p class="muted" style="margin-top:12px">ยังไม่มีรายการกรีฑา${isAdmin ? " กรอกชื่อรายการด้านบนแล้วกดเพิ่ม" : ""}</p>`}`;
+}
+
+function athFind(id) { return athleticsEvents.find(e => e.id === id); }
+function athAddEvent() {
+  const input = document.getElementById("athNewName");
+  const name = (input && input.value || "").trim();
+  if (!name) { alert("กรุณากรอกชื่อรายการ"); return; }
+  athleticsEvents.push(athNewEvent(name));
+  saveAthleticsEvents();
+}
+function athDeleteEvent(id) {
+  const ev = athFind(id);
+  if (!ev || !confirm("ลบรายการ " + ev.name + " ?")) return;
+  athleticsEvents = athleticsEvents.filter(e => e.id !== id);
+  saveAthleticsEvents();
+}
+function athSetTeam(id, hi, i, val) {
+  const ev = athFind(id); if (!ev) return;
+  if (val && ev.heats[hi].teams.some((t, j) => j !== i && t === val)) { alert("เลือกสถาบันซ้ำในสายเดียวกัน"); renderAthleticsEvents(); return; }
+  ev.heats[hi].teams[i] = val;
+  saveAthleticsEvents();
+}
+function athSetAdv(id, hi, i, val) {
+  const ev = athFind(id); if (!ev) return;
+  if (val && ev.heats[hi].adv.some((t, j) => j !== i && t === val)) { alert("เลือกสถาบันซ้ำในลำดับที่ผ่านเข้ารอบ"); renderAthleticsEvents(); return; }
+  ev.heats[hi].adv[i] = val;
+  saveAthleticsEvents();
+}
+function athSetFinal(id, i, val) {
+  const ev = athFind(id); if (!ev) return;
+  athEnsure(ev);
+  if (val && ev.final.some((t, j) => j !== i && t === val)) { alert("เลือกสถาบันซ้ำในรอบชิง"); renderAthleticsEvents(); return; }
+  ev.final[i] = val;
+  saveAthleticsEvents();
+}
+function athSetWinner(id, val) {
+  const ev = athFind(id); if (!ev) return;
+  ev.winner = val;
+  saveAthleticsEvents();
+}
